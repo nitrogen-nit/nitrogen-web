@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_TOPICS } from '../data/mockPracticeData';
 import {
+  clearDemoAttemptOption,
   DEMO_ATTEMPTS_STORAGE_KEY,
   loadAttemptDetail,
+  peekDemoAttempts,
   saveDemoAttemptOption,
   startOrResumeTopicAttempt,
 } from './practiceRepository';
@@ -54,6 +56,33 @@ describe('practiceRepository (chế độ demo độc lập)', () => {
 
     const missing = await loadAttemptDetail('demo-attempt-bonding-1', storage);
     expect(missing).toBeNull();
+  });
+
+  it('peekDemoAttempts không tạo hay ghi attempt mới khi người dùng mới vào trang chủ', () => {
+    const storage = createMemoryStorage();
+    expect(peekDemoAttempts(storage)).toEqual([]);
+    expect(storage.getItem(DEMO_ATTEMPTS_STORAGE_KEY)).toBeNull();
+  });
+
+  it('thử lại câu hỏi xóa lựa chọn trên cùng attempt mà không tạo thêm attempt trùng', async () => {
+    const storage = createMemoryStorage();
+    storage.setItem(DEMO_ATTEMPTS_STORAGE_KEY, JSON.stringify([]));
+
+    const bonding = DEMO_TOPICS[2];
+    const first = await startOrResumeTopicAttempt(bonding, storage);
+    await saveDemoAttemptOption(first.id, 'a', storage);
+
+    await clearDemoAttemptOption(first.id, storage);
+    const afterClear = await loadAttemptDetail(first.id, storage);
+    expect(afterClear?.attempt.selectedOptionId).toBeUndefined();
+
+    const retry = await startOrResumeTopicAttempt(bonding, storage);
+    await saveDemoAttemptOption(retry.id, 'b', storage);
+
+    expect(retry.id).toBe(first.id);
+    const stored = peekDemoAttempts(storage);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].selectedOptionId).toBe('b');
   });
 });
 

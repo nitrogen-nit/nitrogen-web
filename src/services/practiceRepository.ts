@@ -38,6 +38,29 @@ function readDemoAttempts(storage: Storage = window.sessionStorage): PracticeAtt
   }
 }
 
+/**
+ * Read existing demo attempts without seeding or creating any attempt.
+ * Used by the public landing page so visiting or scrolling never writes attempts.
+ */
+export function peekDemoAttempts(
+  storage: Storage = window.sessionStorage,
+): PracticeAttempt[] {
+  if (getDataMode() !== 'mock') {
+    return [];
+  }
+
+  try {
+    const raw = storage.getItem(DEMO_ATTEMPTS_STORAGE_KEY);
+    if (raw === null) {
+      return [];
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PracticeAttempt[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function writeDemoAttempts(
   attempts: PracticeAttempt[],
   storage: Storage = window.sessionStorage,
@@ -129,7 +152,35 @@ export async function saveDemoAttemptOption(
     if (attempt.id !== attemptId) {
       return attempt;
     }
-    updatedAttempt = { ...attempt, selectedOptionId: optionId };
+    updatedAttempt = {
+      ...attempt,
+      selectedOptionId: optionId,
+      startedAt: new Date().toISOString(),
+    };
+    return updatedAttempt;
+  });
+
+  if (!updatedAttempt) {
+    return null;
+  }
+
+  writeDemoAttempts(nextAttempts, storage);
+  return updatedAttempt;
+}
+
+export async function clearDemoAttemptOption(
+  attemptId: string,
+  storage: Storage = window.sessionStorage,
+): Promise<PracticeAttempt | null> {
+  const attempts = readDemoAttempts(storage);
+  let updatedAttempt: PracticeAttempt | null = null;
+
+  const nextAttempts = attempts.map((attempt) => {
+    if (attempt.id !== attemptId) {
+      return attempt;
+    }
+    const { selectedOptionId: _removed, ...rest } = attempt;
+    updatedAttempt = { ...rest };
     return updatedAttempt;
   });
 
