@@ -3,4 +3,8 @@ dist
 .env.local
 .DS_Store
 *.local
-
+CLAUDE.md
+SKILL.md
+RULES.md
+Nitrogen-Landing-V3.md
+Nitrogen-Keycloak-Theme.zip
