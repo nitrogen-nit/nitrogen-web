@@ -3,8 +3,10 @@ import {
   computeBondAngleDegrees,
   computeCenterStageFlip,
   computeFlipTransform,
+  INTRO_TIMINGS,
   MOLECULES,
   sampleDragInertia,
+  sampleIntroTimeline,
   sampleViewTransition,
   type ViewTransition,
 } from './moleculeMath';
@@ -109,5 +111,26 @@ describe('moleculeMath', () => {
       640,
     );
     expect(mobileFlip.scale * 341).toBeLessThanOrEqual(375 - 32 + 0.01);
+  });
+
+  it('đảm bảo bất biến: NH3 luôn ẩn (opacity = 0) cho tới khi logo Nitrogen lên xong vị trí Navbar', () => {
+    for (let t = 0; t < INTRO_TIMINGS.moleculeStartMs; t += 50) {
+      const sample = sampleIntroTimeline(t);
+      expect(sample.moleculeOpacity).toBe(0);
+      if (t >= INTRO_TIMINGS.logoFlyEndMs) {
+        expect(sample.logoFlightProgress).toBe(1);
+      }
+    }
+
+    const duringShowcase = sampleIntroTimeline(INTRO_TIMINGS.moleculeStartMs + 400);
+    expect(duringShowcase.phase).toBe('molecule-showcase');
+    expect(duringShowcase.logoFlightProgress).toBe(1);
+    expect(duringShowcase.moleculeOpacity).toBeGreaterThan(0.5);
+
+    const end = sampleIntroTimeline(INTRO_TIMINGS.totalDurationMs);
+    expect(end.done).toBe(true);
+    expect(end.phase).toBe('done');
+    expect(end.curtainOpacity).toBe(0);
+    expect(end.moleculeFlightProgress).toBe(1);
   });
 });

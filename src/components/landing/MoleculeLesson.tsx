@@ -1,21 +1,19 @@
 import { useState, type RefObject } from 'react';
-import type { IntroPhase } from './IntroOverlay';
 import { MoleculeCanvas, type CanvasIntroMode } from './MoleculeCanvas';
 import {
   MOLECULE_ORDER,
   MOLECULES,
-  type FlipTransform,
+  type IntroTimelinePhase,
   type MoleculeId,
 } from './moleculeMath';
 
 interface MoleculeLessonProps {
-  introPhase: IntroPhase;
-  stageFlip: FlipTransform | null;
+  introPhase: IntroTimelinePhase;
   stageRef: RefObject<HTMLDivElement | null>;
   onJumpToPractice: () => void;
 }
 
-function resolveCanvasIntroMode(phase: IntroPhase): CanvasIntroMode {
+function resolveCanvasIntroMode(phase: IntroTimelinePhase): CanvasIntroMode {
   if (phase === 'logo-reveal' || phase === 'logo-fly') {
     return 'hidden';
   }
@@ -30,7 +28,6 @@ function resolveCanvasIntroMode(phase: IntroPhase): CanvasIntroMode {
 
 export function MoleculeLesson({
   introPhase,
-  stageFlip,
   stageRef,
   onJumpToPractice,
 }: MoleculeLessonProps) {
@@ -47,30 +44,6 @@ export function MoleculeLesson({
     introPhase === 'molecule-showcase';
 
   const canvasIntroMode = resolveCanvasIntroMode(introPhase);
-
-  let stageClassName = 'molecule-stage';
-  let stageStyle: React.CSSProperties | undefined;
-
-  if (introPhase === 'logo-reveal' || introPhase === 'logo-fly') {
-    stageClassName += ' molecule-stage-intro molecule-stage-hidden';
-    if (stageFlip) {
-      stageStyle = {
-        transform: `translate3d(${stageFlip.dx}px, ${stageFlip.dy}px, 0) scale(${stageFlip.scale})`,
-      };
-    }
-  } else if (introPhase === 'molecule-showcase') {
-    stageClassName += ' molecule-stage-intro molecule-stage-showcase';
-    if (stageFlip) {
-      stageStyle = {
-        transform: `translate3d(${stageFlip.dx}px, ${stageFlip.dy}px, 0) scale(${stageFlip.scale})`,
-      };
-    }
-  } else if (introPhase === 'transfer') {
-    stageClassName += ' molecule-stage-intro molecule-stage-transfer';
-    stageStyle = {
-      transform: 'translate3d(0px, 0px, 0px) scale(1)',
-    };
-  }
 
   function handleSelectMolecule(nextId: MoleculeId) {
     setMoleculeId(nextId);
@@ -188,7 +161,10 @@ export function MoleculeLesson({
         </div>
 
         <div className={`landing-hero-model${isIntroActive ? ' landing-hero-model-intro' : ''}`}>
-          <div ref={stageRef} className={stageClassName} style={stageStyle}>
+          <div
+            ref={stageRef}
+            className={`molecule-stage${isIntroActive ? ' molecule-stage-intro' : ''}`}
+          >
             <MoleculeCanvas
               moleculeId={moleculeId}
               showExplanation={showExplanation}

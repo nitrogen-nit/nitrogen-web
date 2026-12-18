@@ -392,6 +392,13 @@ export function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - clamped, 3);
 }
 
+export function easeInOutCubic(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped < 0.5
+    ? 4 * clamped * clamped * clamped
+    : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+}
+
 export interface ViewTransition {
   from: ViewAngles;
   to: ViewAngles;
@@ -506,5 +513,141 @@ export function computeCenterStageFlip(
     dx: viewportWidth / 2 - slotCenterX,
     dy: viewportHeight / 2 - 14 - slotCenterY,
     scale,
+  };
+}
+
+export type IntroTimelinePhase =
+  | 'logo-reveal'
+  | 'logo-fly'
+  | 'molecule-showcase'
+  | 'transfer'
+  | 'done';
+
+export interface IntroTimelineSample {
+  phase: IntroTimelinePhase;
+  logoFlightProgress: number;
+  moleculeOpacity: number;
+  moleculeFlightProgress: number;
+  captionOpacity: number;
+  curtainOpacity: number;
+  heroRevealed: boolean;
+  done: boolean;
+}
+
+export const INTRO_TIMINGS = {
+  logoFlyStartMs: 950,
+  logoFlyEndMs: 1780,
+  moleculeStartMs: 1900,
+  moleculeFadeMs: 620,
+  captionStartMs: 2100,
+  captionFadeMs: 380,
+  transferStartMs: 2950,
+  transferDurationMs: 1050,
+  curtainDissolveMs: 940,
+  totalDurationMs: 4050,
+} as const;
+
+/**
+ * Hàm thuần tính toàn bộ trạng thái hình ảnh của chuỗi mở màn theo thời gian chạy thật (rAF).
+ * Ràng buộc bất biến: chừng nào logoFlightProgress < 1 (logo chưa đậu xong tại Navbar),
+ * moleculeOpacity luôn bằng 0 để tuyệt đối không bao giờ đè lên logo Nitrogen.
+ */
+export function sampleIntroTimeline(elapsedMs: number): IntroTimelineSample {
+  const t = Math.max(0, elapsedMs);
+
+  if (t >= INTRO_TIMINGS.totalDurationMs) {
+    return {
+      phase: 'done',
+      logoFlightProgress: 1,
+      moleculeOpacity: 1,
+      moleculeFlightProgress: 1,
+      captionOpacity: 0,
+      curtainOpacity: 0,
+      heroRevealed: true,
+      done: true,
+    };
+  }
+
+  if (t < INTRO_TIMINGS.logoFlyStartMs) {
+    return {
+      phase: 'logo-reveal',
+      logoFlightProgress: 0,
+      moleculeOpacity: 0,
+      moleculeFlightProgress: 0,
+      captionOpacity: 0,
+      curtainOpacity: 1,
+      heroRevealed: false,
+      done: false,
+    };
+  }
+
+  if (t < INTRO_TIMINGS.logoFlyEndMs) {
+    const raw =
+      (t - INTRO_TIMINGS.logoFlyStartMs) /
+      (INTRO_TIMINGS.logoFlyEndMs - INTRO_TIMINGS.logoFlyStartMs);
+    return {
+      phase: 'logo-fly',
+      logoFlightProgress: easeInOutCubic(raw),
+      moleculeOpacity: 0,
+      moleculeFlightProgress: 0,
+      captionOpacity: 0,
+      curtainOpacity: 1,
+      heroRevealed: false,
+      done: false,
+    };
+  }
+
+  if (t < INTRO_TIMINGS.moleculeStartMs) {
+    return {
+      phase: 'logo-fly',
+      logoFlightProgress: 1,
+      moleculeOpacity: 0,
+      moleculeFlightProgress: 0,
+      captionOpacity: 0,
+      curtainOpacity: 1,
+      heroRevealed: false,
+      done: false,
+    };
+  }
+
+  if (t < INTRO_TIMINGS.transferStartMs) {
+    const molOpacity = easeOutCubic(
+      (t - INTRO_TIMINGS.moleculeStartMs) / INTRO_TIMINGS.moleculeFadeMs,
+    );
+    const capOpacity =
+      t < INTRO_TIMINGS.captionStartMs
+        ? 0
+        : easeOutCubic(
+            (t - INTRO_TIMINGS.captionStartMs) / INTRO_TIMINGS.captionFadeMs,
+          );
+    return {
+      phase: 'molecule-showcase',
+      logoFlightProgress: 1,
+      moleculeOpacity: molOpacity,
+      moleculeFlightProgress: 0,
+      captionOpacity: capOpacity,
+      curtainOpacity: 1,
+      heroRevealed: false,
+      done: false,
+    };
+  }
+
+  const transferElapsed = t - INTRO_TIMINGS.transferStartMs;
+  const moleculeFlightProgress = easeInOutCubic(
+    transferElapsed / INTRO_TIMINGS.transferDurationMs,
+  );
+  const curtainOpacity =
+    1 - easeInOutCubic(transferElapsed / INTRO_TIMINGS.curtainDissolveMs);
+  const captionOpacity = Math.max(0, 1 - transferElapsed / 260);
+
+  return {
+    phase: 'transfer',
+    logoFlightProgress: 1,
+    moleculeOpacity: 1,
+    moleculeFlightProgress,
+    captionOpacity,
+    curtainOpacity,
+    heroRevealed: true,
+    done: false,
   };
 }

@@ -1,64 +1,30 @@
 import type { RefObject } from 'react';
 import { IntroChemistryBackdrop } from './IntroChemistryBackdrop';
-import type { FlipTransform } from './moleculeMath';
-
-export type IntroPhase =
-  | 'logo-reveal'
-  | 'logo-fly'
-  | 'molecule-showcase'
-  | 'transfer'
-  | 'done';
 
 interface IntroOverlayProps {
-  phase: IntroPhase;
-  logoFlip: FlipTransform | null;
-  captionVisible: boolean;
+  isOpen: boolean;
+  curtainRef: RefObject<HTMLDivElement | null>;
   introBrandRef: RefObject<HTMLDivElement | null>;
-  onLogoDocked: () => void;
+  captionRef: RefObject<HTMLParagraphElement | null>;
   onSkip: () => void;
 }
 
 export function IntroOverlay({
-  phase,
-  logoFlip,
-  captionVisible,
+  isOpen,
+  curtainRef,
   introBrandRef,
-  onLogoDocked,
+  captionRef,
   onSkip,
 }: IntroOverlayProps) {
-  if (phase === 'done') {
+  if (!isOpen) {
     return null;
-  }
-
-  const shouldFlyToHeader =
-    phase === 'logo-fly' ||
-    phase === 'molecule-showcase' ||
-    phase === 'transfer';
-  const isDissolving = phase === 'transfer';
-
-  const brandStyle: React.CSSProperties =
-    shouldFlyToHeader && logoFlip
-      ? {
-          transform: `translate3d(${logoFlip.dx}px, ${logoFlip.dy}px, 0) scale(${logoFlip.scale})`,
-        }
-      : {
-          transform: 'translate3d(0px, 0px, 0px) scale(1)',
-        };
-
-  function handleBrandTransitionEnd(event: React.TransitionEvent<HTMLDivElement>) {
-    if (
-      phase === 'logo-fly' &&
-      event.target === event.currentTarget &&
-      event.propertyName === 'transform'
-    ) {
-      onLogoDocked();
-    }
   }
 
   return (
     <div
+      ref={curtainRef}
       id="nitrogen-intro-curtain"
-      className={`intro-curtain${isDissolving ? ' intro-curtain-dissolve' : ''}`}
+      className="intro-curtain"
       aria-label="Màn hình mở đầu Nitrogen"
     >
       <IntroChemistryBackdrop />
@@ -71,12 +37,10 @@ export function IntroOverlay({
         Bỏ qua →
       </button>
 
-      {/* Thẻ ngoài chỉ giữ transform FLIP để không xung đột với animation quét nét bên trong */}
+      {/* Vị trí và tỷ lệ của thẻ ngoài được điều khiển trực tiếp 60fps bằng rAF */}
       <div
         ref={introBrandRef}
         className="intro-brand"
-        style={brandStyle}
-        onTransitionEnd={handleBrandTransitionEnd}
         aria-hidden="true"
       >
         <div className="intro-brand-inner">
@@ -92,7 +56,8 @@ export function IntroOverlay({
       </div>
 
       <p
-        className={`intro-caption${captionVisible && !isDissolving ? ' intro-caption-visible' : ''}`}
+        ref={captionRef}
+        className="intro-caption"
         aria-hidden="true"
       >
         <span>NH₃</span>

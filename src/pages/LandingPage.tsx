@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HelpSection } from '../components/landing/HelpSection';
-import { IntroOverlay, type IntroPhase } from '../components/landing/IntroOverlay';
+import { IntroOverlay } from '../components/landing/IntroOverlay';
 import {
   LandingHeader,
   type LandingSectionId,
@@ -9,7 +9,11 @@ import { MoleculeLesson } from '../components/landing/MoleculeLesson';
 import {
   computeCenterStageFlip,
   computeFlipTransform,
+  INTRO_TIMINGS,
+  sampleIntroTimeline,
   type FlipTransform,
+  type IntroTimelinePhase,
+  type IntroTimelineSample,
 } from '../components/landing/moleculeMath';
 import { PracticeSection } from '../components/landing/PracticeSection';
 import { ValueSection } from '../components/landing/ValueSection';
@@ -33,54 +37,56 @@ function shouldSkipIntroImmediately(): boolean {
 
 export function LandingPage() {
   const [activeSection, setActiveSection] = useState<LandingSectionId>('molecules');
-  const [introPhase, setIntroPhase] = useState<IntroPhase>(() =>
+  const [introPhase, setIntroPhase] = useState<IntroTimelinePhase>(() =>
     shouldSkipIntroImmediately() ? 'done' : 'logo-reveal',
   );
-  const [logoFlip, setLogoFlip] = useState<FlipTransform | null>(null);
-  const [stageFlip, setStageFlip] = useState<FlipTransform | null>(null);
-  const [captionVisible, setCaptionVisible] = useState(false);
 
+  const curtainRef = useRef<HTMLDivElement | null>(null);
   const headerBrandRef = useRef<HTMLAnchorElement | null>(null);
   const introBrandRef = useRef<HTMLDivElement | null>(null);
+  const captionRef = useRef<HTMLParagraphElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const timersRef = useRef<number[]>([]);
-  const rafsRef = useRef<number[]>([]);
-  const showcaseTriggeredRef = useRef(false);
+
+  const logoFlipRef = useRef<FlipTransform | null>(null);
+  const stageFlipRef = useRef<FlipTransform | null>(null);
+  const introRafRef = useRef<number | null>(null);
   const finishedRef = useRef(shouldSkipIntroImmediately());
 
   const isSignedIn = isDemoStudentSignedIn();
 
-  const clearIntroSchedulers = useCallback(() => {
-    for (const id of timersRef.current) {
-      window.clearTimeout(id);
+  const clearStageInlineStyles = useCallback(() => {
+    if (stageRef.current) {
+      stageRef.current.style.transform = '';
+      stageRef.current.style.opacity = '';
+      stageRef.current.style.pointerEvents = '';
     }
-    timersRef.current = [];
-    for (const id of rafsRef.current) {
-      window.cancelAnimationFrame(id);
-    }
-    rafsRef.current = [];
-  }, []);
-
-  const scheduleTimer = useCallback((delayMs: number, fn: () => void) => {
-    const id = window.setTimeout(fn, delayMs);
-    timersRef.current.push(id);
   }, []);
 
   const finishIntroImmediately = useCallback(() => {
     finishedRef.current = true;
-    clearIntroSchedulers();
-    setCaptionVisible(false);
-    setIntroPhase('done');
+    if (introRafRef.current !== null) {
+      window.cancelAnimationFrame(introRafRef.current);
+      introRafRef.current = null;
+    }
+    clearStageInlineStyles();
     document.documentElement.classList.remove('intro-scroll-locked');
     document.body.classList.remove('intro-scroll-locked');
-  }, [clearIntroSchedulers]);
+    setIntroPhase('done');
+  }, [clearStageInlineStyles]);
 
-  const measureLogoFlip = useCallback((): FlipTransform | null => {
-    if (!introBrandRef.current || !headerBrandRef.current) {
+  const measureLogoFlipFromNaturalCenter = useCallback((): FlipTransform | null => {
+    const introEl = introBrandRef.current;
+    const headerEl = headerBrandRef.current;
+    if (!introEl || !headerEl) {
       return null;
     }
-    const from = introBrandRef.current.getBoundingClientRect();
-    const to = headerBrandRef.current.getBoundingClientRect();
+
+    const prevTransform = introEl.style.transform;
+    introEl.style.transform = 'translate3d(0px, 0px, 0px) scale(1)';
+    const from = introEl.getBoundingClientRect();
+    const to = headerEl.getBoundingClientRect();
+    introEl.style.transform = prevTransform;
+
     if (from.width <= 0 || to.width <= 0) {
       return null;
     }
@@ -90,42 +96,53 @@ export function LandingPage() {
     );
   }, []);
 
-  // Chỉ chạy Pha 3 (hiện 3D NH3 giữa màn hình) SAU KHI logo Nitrogen đã đậu xong tại góc trái Navbar
-  const startMoleculeShowcaseAfterLogoDock = useCallback(() => {
-    if (showcaseTriggeredRef.current || finishedRef.current) {
-      return;
+  const applyTimelineFrame = useCallback((sample: IntroTimelineSample) => {
+    const logoFlip = logoFlipRef.current;
+    const stageFlip = stageFlipRef.current;
+
+    if (introBrandRef.current) {
+      if (logoFlip && sample.logoFlightProgress > 0) {
+        const p = sample.logoFlightProgress;
+        const dx = logoFlip.dx * p;
+        const dy = logoFlip.dy * p;
+        const scale = 1 + (logoFlip.scale - 1) * p;
+        introBrandRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0px) scale(${scale})`;
+      } else {
+        introBrandRef.current.style.transform = 'translate3d(0px, 0px, 0px) scale(1)';
+      }
     }
-    showcaseTriggeredRef.current = true;
 
-    // Nhịp thở 90ms sau khi logo dừng hẳn ở góc trái rồi mới hiện NH3 ở giữa màn hình
-    scheduleTimer(90, () => {
-      if (finishedRef.current) return;
-      setIntroPhase('molecule-showcase');
-    });
+    if (stageRef.current) {
+      if (stageFlip) {
+        const remain = 1 - sample.moleculeFlightProgress;
+        const dx = stageFlip.dx * remain;
+        const dy = stageFlip.dy * remain;
+        const scale = 1 + (stageFlip.scale - 1) * remain;
+        stageRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0px) scale(${scale})`;
+      }
+      stageRef.current.style.opacity = String(sample.moleculeOpacity);
+      stageRef.current.style.pointerEvents = 'none';
+    }
 
-    scheduleTimer(310, () => {
-      if (finishedRef.current) return;
-      setCaptionVisible(true);
-    });
+    if (curtainRef.current) {
+      curtainRef.current.style.opacity = String(sample.curtainOpacity);
+      curtainRef.current.style.pointerEvents =
+        sample.phase === 'transfer' ? 'none' : 'auto';
+    }
 
-    // Pha 4: NH3 thu nhỏ lướt vào khung Hero + màn che & nền nguyên tố tan mờ + hiện nội dung Hero
-    scheduleTimer(1220, () => {
-      if (finishedRef.current) return;
-      setIntroPhase('transfer');
-    });
-
-    // Pha 5: Hoàn tất, gỡ màn che và mở khóa cuộn trang
-    scheduleTimer(2320, () => {
-      finishIntroImmediately();
-    });
-  }, [finishIntroImmediately, scheduleTimer]);
+    if (captionRef.current) {
+      captionRef.current.style.opacity = String(sample.captionOpacity);
+      const lift = (1 - sample.captionOpacity) * 10;
+      captionRef.current.style.transform = `translate(-50%, ${lift}px)`;
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = 'vi';
     document.title = LANDING_TITLE;
   }, []);
 
-  // Đo tọa độ thực tế trước paint đầu tiên để đặt NH3 vào đúng giữa màn hình và tính sẵn tọa độ logo đích
+  // Đo tọa độ thực tế và áp khung t = 0 trước paint đầu tiên (không nháy, không lệ thuộc CSS transition)
   useLayoutEffect(() => {
     if (shouldSkipIntroImmediately()) {
       setIntroPhase('done');
@@ -137,85 +154,122 @@ export function LandingPage() {
     document.body.classList.add('intro-scroll-locked');
 
     if (stageRef.current) {
+      stageRef.current.style.transform = '';
       const slotRect = stageRef.current.getBoundingClientRect();
-      setStageFlip(
-        computeCenterStageFlip(
-          {
-            left: slotRect.left,
-            top: slotRect.top,
-            width: slotRect.width,
-            height: slotRect.height,
-          },
-          window.innerWidth,
-          window.innerHeight,
-        ),
+      stageFlipRef.current = computeCenterStageFlip(
+        {
+          left: slotRect.left,
+          top: slotRect.top,
+          width: slotRect.width,
+          height: slotRect.height,
+        },
+        window.innerWidth,
+        window.innerHeight,
       );
     }
 
-    const initialLogoFlip = measureLogoFlip();
-    if (initialLogoFlip) {
-      setLogoFlip(initialLogoFlip);
-    }
+    logoFlipRef.current = measureLogoFlipFromNaturalCenter();
+    applyTimelineFrame(sampleIntroTimeline(0));
 
     return () => {
       document.documentElement.classList.remove('intro-scroll-locked');
       document.body.classList.remove('intro-scroll-locked');
+      clearStageInlineStyles();
     };
-  }, [measureLogoFlip]);
+  }, [applyTimelineFrame, clearStageInlineStyles, measureLogoFlipFromNaturalCenter]);
 
-  // Điều phối chuỗi mở màn tuần tự: Logo giữa -> Logo bay lên Navbar xong -> Hiện 3D NH3 -> Bay vào Hero
+  // Một vòng lặp requestAnimationFrame duy nhất điều khiển toàn bộ chuỗi mở màn:
+  // tạm dừng tự động nếu tab ở nền và đảm bảo logo lên vị trí xong 100% mới hiện NH3.
   useEffect(() => {
     if (shouldSkipIntroImmediately()) {
       return;
     }
 
     finishedRef.current = false;
-    showcaseTriggeredRef.current = false;
+    let elapsedMs = 0;
+    let lastNow: number | null = null;
+    let measuredBeforeFlight = false;
+    let lastPhase: IntroTimelinePhase = 'logo-reveal';
 
-    // Pha 2 (t = 1.05s): Đo lại lần cuối (phòng font vừa tải xong) và bay logo lên góc trái Navbar
-    scheduleTimer(1050, () => {
-      if (finishedRef.current) return;
-      const freshFlip = measureLogoFlip();
-      if (freshFlip) {
-        setLogoFlip(freshFlip);
+    const tick = (now: number) => {
+      if (finishedRef.current) {
+        return;
       }
 
-      const rafId = window.requestAnimationFrame(() => {
-        if (finishedRef.current) return;
-        setIntroPhase('logo-fly');
-      });
-      rafsRef.current.push(rafId);
-    });
+      if (document.visibilityState !== 'visible') {
+        lastNow = null;
+        introRafRef.current = window.requestAnimationFrame(tick);
+        return;
+      }
 
-    // Timer dự phòng kích hoạt Pha 3 đúng sau thời gian bay 820ms + 120ms nếu onTransitionEnd không bắn
-    scheduleTimer(1050 + 940, () => {
-      startMoleculeShowcaseAfterLogoDock();
-    });
+      if (lastNow === null) {
+        lastNow = now;
+      }
 
-    // Failsafe 6.2s phòng trường hợp tab nền trì hoãn timer
-    scheduleTimer(6200, () => {
-      finishIntroImmediately();
-    });
+      const dt = Math.min(40, Math.max(0, now - lastNow));
+      lastNow = now;
+      elapsedMs += dt;
+
+      // Đo lại tọa độ logo đích ngay thời điểm bắt đầu bay (sau khi webfont đã sẵn sàng)
+      if (!measuredBeforeFlight && elapsedMs >= INTRO_TIMINGS.logoFlyStartMs) {
+        measuredBeforeFlight = true;
+        const freshFlip = measureLogoFlipFromNaturalCenter();
+        if (freshFlip) {
+          logoFlipRef.current = freshFlip;
+        }
+      }
+
+      const sample = sampleIntroTimeline(elapsedMs);
+      applyTimelineFrame(sample);
+
+      if (sample.phase !== lastPhase) {
+        lastPhase = sample.phase;
+        if (!sample.done) {
+          setIntroPhase(sample.phase);
+        }
+      }
+
+      if (sample.done) {
+        finishIntroImmediately();
+        return;
+      }
+
+      introRafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    introRafRef.current = window.requestAnimationFrame(tick);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        lastNow = null;
+      }
+    };
 
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         finishIntroImmediately();
       }
     };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('keydown', handleEscape);
 
     return () => {
-      clearIntroSchedulers();
+      if (introRafRef.current !== null) {
+        window.cancelAnimationFrame(introRafRef.current);
+        introRafRef.current = null;
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('keydown', handleEscape);
       document.documentElement.classList.remove('intro-scroll-locked');
       document.body.classList.remove('intro-scroll-locked');
+      clearStageInlineStyles();
     };
   }, [
-    clearIntroSchedulers,
+    applyTimelineFrame,
+    clearStageInlineStyles,
     finishIntroImmediately,
-    measureLogoFlip,
-    scheduleTimer,
-    startMoleculeShowcaseAfterLogoDock,
+    measureLogoFlipFromNaturalCenter,
   ]);
 
   useEffect(() => {
@@ -271,11 +325,10 @@ export function LandingPage() {
   return (
     <div id="top" className="landing-page">
       <IntroOverlay
-        phase={introPhase}
-        logoFlip={logoFlip}
-        captionVisible={captionVisible}
+        isOpen={introPhase !== 'done'}
+        curtainRef={curtainRef}
         introBrandRef={introBrandRef}
-        onLogoDocked={startMoleculeShowcaseAfterLogoDock}
+        captionRef={captionRef}
         onSkip={finishIntroImmediately}
       />
 
@@ -290,7 +343,6 @@ export function LandingPage() {
       <main id="main-content">
         <MoleculeLesson
           introPhase={introPhase}
-          stageFlip={stageFlip}
           stageRef={stageRef}
           onJumpToPractice={() => scrollToSection('practice')}
         />
