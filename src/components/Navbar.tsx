@@ -1,4 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { leaveDemoStudentSession } from '../services/demoSession';
+import { getDataMode } from '../services/practiceRepository';
 import type { StudentProfile } from '../types/practice';
 
 interface NavbarProps {
@@ -7,11 +9,13 @@ interface NavbarProps {
 
 export function Navbar({ profile }: NavbarProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const isPracticeRoute = location.pathname.startsWith('/practice');
   const isTopicsAnchor =
     location.pathname === '/dashboard' && location.hash === '#topics';
   const isOverviewActive = !isPracticeRoute && !isTopicsAnchor;
   const isPracticeActive = isPracticeRoute || isTopicsAnchor;
+  const isDemoMode = getDataMode() === 'mock';
 
   function handleTopicsClick() {
     const target = document.getElementById('topics');
@@ -20,16 +24,21 @@ export function Navbar({ profile }: NavbarProps) {
     }
   }
 
+  function handleDemoSignOut() {
+    leaveDemoStudentSession();
+    navigate('/login');
+  }
+
   return (
     <header className="navbar">
       <div className="container navbar-inner">
         <div className="navbar-left">
-          <Link to="/dashboard" className="navbar-brand" aria-label="Nitrogen — Tổng quan">
+          <Link to="/" className="navbar-brand" aria-label="Nitrogen — Trang chủ">
             <img
-              src="/logo_nitrogen.png"
+              src="/n-inverse.svg"
               alt=""
-              width={28}
-              height={28}
+              width={30}
+              height={30}
               className="nav-logo-img"
             />
             <span>Nitrogen</span>
@@ -59,6 +68,15 @@ export function Navbar({ profile }: NavbarProps) {
             {profile.initials}
           </span>
           <span className="navbar-user-name">{profile.fullName}</span>
+          {isDemoMode && (
+            <button
+              type="button"
+              className="navbar-signout-btn"
+              onClick={handleDemoSignOut}
+            >
+              Đăng xuất
+            </button>
+          )}
         </div>
       </div>
     </header>
