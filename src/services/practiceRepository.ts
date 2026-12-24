@@ -92,6 +92,14 @@ export async function loadDashboardData(): Promise<DashboardData> {
   };
 }
 
+/** Trả về null khi không có chủ đề, hoặc khi API thật chưa được nối. */
+export async function loadTopic(topicId: string): Promise<PracticeTopic | null> {
+  if (getDataMode() === 'api') {
+    return null;
+  }
+  return DEMO_TOPICS.find((topic) => topic.id === topicId) ?? null;
+}
+
 export async function startOrResumeTopicAttempt(
   topic: PracticeTopic,
   storage: Storage = window.sessionStorage,

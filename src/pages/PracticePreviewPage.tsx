@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MainLayout } from '../components/MainLayout';
+import { pathOf, stepUrl } from '../data/topicPaths';
 import {
   loadAttemptDetail,
   saveDemoAttemptOption,
@@ -125,6 +126,20 @@ export function PracticePreviewPage() {
                 })}
               </ul>
             </section>
+
+            {pathOf(topic.id).length > 0 && (
+              <section className="practice-path" aria-labelledby="practice-path-title">
+                <h2 id="practice-path-title">Chưa chắc? Xem mô phỏng</h2>
+                <ol>
+                  {pathOf(topic.id).map((step) => (
+                    <li key={`${step.kind}-${step.id}`}>
+                      <Link to={stepUrl(topic.id, step)}>{step.label}</Link>
+                      <span>{step.goal}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
 
             <div className="preview-footer">
               <p className="save-note" aria-live="polite">

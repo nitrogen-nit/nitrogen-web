@@ -11,9 +11,11 @@ export function Navbar({ profile }: NavbarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const isPracticeRoute = location.pathname.startsWith('/practice');
+  const isLabRoute = location.pathname.startsWith('/lab');
+  const isElementsRoute = location.pathname.startsWith('/elements');
   const isTopicsAnchor =
     location.pathname === '/dashboard' && location.hash === '#topics';
-  const isOverviewActive = !isPracticeRoute && !isTopicsAnchor;
+  const isOverviewActive = !isPracticeRoute && !isLabRoute && !isElementsRoute && !isTopicsAnchor;
   const isPracticeActive = isPracticeRoute || isTopicsAnchor;
   const isDemoMode = getDataMode() === 'mock';
 
@@ -59,6 +61,20 @@ export function Navbar({ profile }: NavbarProps) {
               aria-current={isPracticeActive ? 'page' : undefined}
             >
               Luyện tập
+            </Link>
+            <Link
+              to="/lab"
+              className={`navbar-link${isLabRoute ? ' navbar-link-active' : ''}`}
+              aria-current={isLabRoute ? 'page' : undefined}
+            >
+              Thí nghiệm
+            </Link>
+            <Link
+              to="/elements"
+              className={`navbar-link${isElementsRoute ? ' navbar-link-active' : ''}`}
+              aria-current={isElementsRoute ? 'page' : undefined}
+            >
+              Bảng tuần hoàn
             </Link>
           </nav>
         </div>

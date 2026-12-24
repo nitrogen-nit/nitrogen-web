@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { pathOf, stepUrl } from '../data/topicPaths';
 import type { PracticeTopic, TopicActionKind } from '../types/practice';
 import { TopicIllustration } from './ChemistryGraphics';
 
@@ -15,6 +17,7 @@ export function TopicCard({
   onAction,
 }: TopicCardProps) {
   const isContinue = actionKind === 'continue';
+  const [firstStep] = pathOf(topic.id);
   const actionLabel = isBusy
     ? 'Đang mở…'
     : isContinue
@@ -49,6 +52,11 @@ export function TopicCard({
           </button>
           {isContinue && <span className="topic-status-note">Đang làm</span>}
         </div>
+        {firstStep && (
+          <Link className="topic-path-link" to={stepUrl(topic.id, firstStep)}>
+            Xem mô phỏng
+          </Link>
+        )}
       </div>
     </article>
   );
