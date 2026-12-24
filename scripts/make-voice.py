@@ -4,8 +4,8 @@ Chỉ cần chạy lại khi sửa hoặc thêm lời thoại (test professor.te
 
     python3 -m venv /tmp/voice && /tmp/voice/bin/pip install piper-tts
     # Tải vi_VN-vais1000-medium.onnx và .onnx.json từ https://huggingface.co/rhasspy/piper-voices
-    npx vite-node scripts/voice-lines.ts > /tmp/lines.json
-    /tmp/voice/bin/python scripts/make-voice.py /tmp/lines.json <đường dẫn file .onnx>
+    # vào thư mục ~/.cache/piper-voices
+    npx vite-node scripts/voice-lines.ts | /tmp/voice/bin/python scripts/make-voice.py
 
 Cần có ffmpeg. Giọng gốc: VAIS-1000, giấy phép CC BY 4.0.
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 
 from piper_tts import PiperVoice, SynthesisConfig
 
+MODEL = Path.home() / ".cache/piper-voices/vi_VN-vais1000-medium.onnx"
 OUTPUT = Path(__file__).resolve().parent.parent / "src/simulations/reaction/voice"
 
 # Giọng đọc chỉ biết tiếng Việt, nên tên hóa chất phải phiên âm.
@@ -57,8 +58,8 @@ def encode(raw: Path, target: Path, rate: int) -> None:
 
 
 def main() -> None:
-    lines = json.loads(Path(sys.argv[1]).read_text())
-    voice = PiperVoice.load(sys.argv[2])
+    lines = json.load(sys.stdin)
+    voice = PiperVoice.load(MODEL)
     config = SynthesisConfig(length_scale=1.55, noise_scale=0.55, noise_w_scale=0.4)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(4) as pool:

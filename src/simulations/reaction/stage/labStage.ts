@@ -11,6 +11,7 @@ import {
   type BeakerFrame,
 } from '../reactionEngine';
 import type { Additive, Solution } from '../chemicals';
+import type { AddKind } from '../amount/amounts';
 import type { Mood } from '../professor';
 import { BURNER_TOP, BurningRod, buildBurner, Crucible, CRUCIBLE_TOP, GasTank } from './apparatus';
 import { approachFace, FACES, GESTURES, type Gesture } from './expression';
@@ -33,6 +34,27 @@ export interface StageState {
   mood: Mood;
   /** Độ lớn giọng nói lúc này, 0 → 1. */
   voiceLevel: () => number;
+  /** Có khi học sinh tự chọn lượng: cảnh đi theo lượng đã rót, không theo `progress`. */
+  amount?: AmountPose;
+}
+
+export interface AmountPose {
+  kind: AddKind;
+  isPouring: boolean;
+  /** Phần đã dùng của lượng tối đa, 0 → 1. */
+  share: number;
+  /** Số viên đã thả và số viên đã tan. */
+  pieces: number;
+  reacted: number;
+  /** Lượng kết tủa so với lúc nhiều nhất; null nếu thí nghiệm không có kết tủa. */
+  solid: number | null;
+  solidColor?: string;
+  /** Kết tủa đang bị khuấy lên mạnh cỡ nào, 0 → 1. */
+  stir: number;
+  fizz: number;
+  liquidColor: string;
+  temperature: number;
+  boardLines: string[];
 }
 
 export interface ScreenPoint {
@@ -63,6 +85,14 @@ interface Frame {
   activity: number;
   surface: number;
   hand: THREE.Vector3;
+  amount?: AmountPose;
+  /** 0 → 1: tay đã đưa tới chỗ cho hóa chất vào. */
+  reach: number;
+  /** 0 → 1: bình đã nghiêng, hoặc van khí đã mở. */
+  tilt: number;
+  isFlowing: boolean;
+  /** 0 → 1: máy quay áp sát cốc. */
+  near: number;
 }
 
 const BEAKER_X = 0.55;
@@ -107,6 +137,10 @@ const SPARKS = 220;
 const FLAKES = 110;
 const FOAM = 300;
 const PLATING = 130;
+const PIECES = 12;
+const PIECE_FALL_SECONDS = 0.45;
+/** Lúc tự chọn lượng, máy quay lại gần vừa đủ để vẫn thấy bình đang rót. */
+const AMOUNT_CLOSE_UP = 0.4;
 
 function needsRoom(effect: Experiment['effect']): boolean {
   return effect === 'explosion' || effect === 'boil' || effect === 'foam' || effect === 'thermite' || effect === 'carbon';
@@ -189,6 +223,10 @@ export class LabStage {
   private readonly freeHand = FREE_HAND.raise.clone();
   private voice = 0;
   private lastClock = 0;
+  private elapsed = 0;
+  private tilt = 0;
+  /** Thời điểm thả từng viên, theo `clock`. */
+  private readonly dropTimes: number[] = [];
   private readonly board = new Blackboard();
 
   private readonly liquid: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshPhysicalMaterial>;
@@ -226,6 +264,7 @@ export class LabStage {
   private readonly foam: THREE.InstancedMesh;
   private readonly sparks: THREE.InstancedMesh;
   private readonly plating: THREE.InstancedMesh;
+  private readonly pieces: THREE.InstancedMesh<THREE.IcosahedronGeometry, THREE.MeshStandardMaterial>;
   private readonly puffs: THREE.Sprite[];
   private readonly flames: THREE.Sprite[];
 
@@ -438,6 +477,13 @@ export class LabStage {
       new THREE.MeshStandardMaterial({ color: '#96401D', roughness: 0.7, metalness: 0.35 }),
       PLATING,
     );
+    this.pieces = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      new THREE.MeshStandardMaterial({ roughness: 0.45 }),
+      PIECES,
+    );
+    this.pieces.frustumCulled = false;
+    this.world.add(shadowed(this.pieces));
 
     const dot = softDot();
     this.puffs = sprites(PUFFS, dot, THREE.NormalBlending, this.world);
@@ -516,16 +562,26 @@ export class LabStage {
     this.focus.set(0, 0, 0);
   }
 
-  render({ experiment, progress: p, mood, voiceLevel }: StageState, clock: number): void {
+  /** Hệ số để một giá trị đuổi theo đích; bằng 1 khi người dùng tắt chuyển động. */
+  private blend(rate: number): number {
+    return this.elapsed > 0 ? 1 - Math.exp(-rate * this.elapsed) : 1;
+  }
+
+  render({ experiment, progress, mood, voiceLevel, amount }: StageState, clock: number): void {
     if (!this.isCompiled) {
       // Biên dịch sẵn mọi shader để không khựng hình khi hiệu ứng vừa hiện ra.
       this.renderer.compile(this.scene, this.camera);
       this.isCompiled = true;
     }
+    this.elapsed = clock - this.lastClock;
+    this.lastClock = clock;
     const { solution, additive } = chemicalsOf(experiment);
     const { effect } = experiment;
-    const beaker = sampleBeaker(experiment, p);
-    const seconds = (p * DURATION_MS) / 1000;
+    const p = amount ? 0 : progress;
+    const beaker = amount
+      ? { added: amount.share, extent: 0, liquidColor: amount.liquidColor, temperature: amount.temperature }
+      : sampleBeaker(experiment, p);
+    const seconds = amount ? clock : (p * DURATION_MS) / 1000;
     const blastAt = BLAST_AT[effect];
     const sinceBlast = blastAt === undefined ? -1 : ((p - blastAt) * DURATION_MS) / 1000;
 
@@ -533,15 +589,32 @@ export class LabStage {
     const rise = additive.form === 'solution' ? (effect === 'boil' ? 0.18 : 0.42) : 0.05;
     const level = 0.56 + rise * beaker.added + violent * Math.sin(seconds * 23) * 0.025;
 
+    this.tilt += ((amount?.isPouring ? 1 : 0) - this.tilt) * this.blend(13);
+    const { form } = additive;
+    // Que đốt phải giữ trong lửa suốt thí nghiệm, van khí mở lâu hơn một lần rót.
+    const holdUntil = form === 'wire' ? 0.86 : form === 'gas' ? 0.3 : ADD_END + 0.01;
+    const motion = amount
+      ? { reach: 1, tilt: this.tilt, isFlowing: this.tilt > 0.6, near: AMOUNT_CLOSE_UP }
+      : {
+          reach: pulse(p, 0, ADD_START - 0.01, holdUntil, holdUntil + 0.07),
+          tilt: form === 'gas'
+            ? smoothRange(p, ADD_START, ADD_END)
+            : pulse(p, ADD_START - 0.03, ADD_START + 0.01, ADD_END, ADD_END + 0.05),
+          isFlowing: p > ADD_START && p < ADD_END,
+          near: closeUp(effect, p),
+        };
+
     const frame: Frame = {
-      experiment, solution, additive, beaker, p, clock, seconds, sinceBlast,
-      activity: 4 * beaker.extent * (1 - beaker.extent),
+      experiment, solution, additive, beaker, p, clock, seconds, sinceBlast, amount,
+      activity: amount ? amount.stir : 4 * beaker.extent * (1 - beaker.extent),
       surface: FLOOR + level,
       hand: new THREE.Vector3(),
+      ...motion,
     };
     this.updateScientist(frame, blastAt, mood, voiceLevel());
     this.updateVessels(frame, level);
     this.updateSolids(frame);
+    this.updatePieces(frame);
     this.updateBubbles(frame);
     this.updateDebris(frame);
     this.updateFoam(frame);
@@ -550,7 +623,7 @@ export class LabStage {
     this.updateCamera(frame);
 
     this.board.write(
-      p >= 1
+      amount ? amount.boardLines : p >= 1
         ? splitEquation(experiment.equation ?? experiment.title)
         : [solution.formula, `+ ${additive.formula}`, '→ ?'],
     );
@@ -559,29 +632,21 @@ export class LabStage {
   }
 
   private updateScientist(frame: Frame, blastAt: number | undefined, mood: Mood, voice: number): void {
-    const { experiment: { effect }, additive: { form }, p, clock, hand } = frame;
+    const { experiment: { effect }, additive: { form }, p, clock, hand, reach, near: crouch } = frame;
     const fright = blastAt === undefined ? 0 : pulse(p, blastAt, blastAt + 0.018, blastAt + 0.2, blastAt + 0.34);
     const joyFrom = blastAt === undefined ? 0.48 : blastAt + 0.3;
     const joy = effect === 'none' ? 0 : smoothRange(p, joyFrom, joyFrom + 0.1);
     const soot = effect === 'explosion' ? smoothRange(p, 0.5, 0.53) : 0;
 
-    // Que đốt phải giữ trong lửa suốt thí nghiệm, van khí mở lâu hơn một lần rót.
-    const holdUntil = form === 'wire' ? 0.86 : form === 'gas' ? 0.3 : ADD_END + 0.01;
-    const reach = pulse(p, 0, ADD_START - 0.01, holdUntil, holdUntil + 0.07);
-    // Ông cúi xuống nhìn khi máy quay áp sát cốc.
-    const crouch = closeUp(effect, p);
     hand.copy(HAND_REST).lerp(handTarget(form), reach).lerp(HAND_FRIGHT, fright);
     this.hand.copy(hand);
     hand.y += Math.sin(clock * 1.7) * 0.012;
 
     // Nét mặt chuyển dần theo thời gian thật. Đồng hồ đứng yên khi người dùng tắt chuyển động.
-    const elapsed = clock - this.lastClock;
-    this.lastClock = clock;
-    const blend = (rate: number) => (elapsed > 0 ? 1 - Math.exp(-rate * elapsed) : 1);
-    approachFace(this.face, FACES[mood], blend(mood === 'terror' ? 24 : 8));
-    this.voice += (voice - this.voice) * blend(voice > this.voice ? 32 : 16);
+    approachFace(this.face, FACES[mood], this.blend(mood === 'terror' ? 24 : 8));
+    this.voice += (voice - this.voice) * this.blend(voice > this.voice ? 32 : 16);
     const gesture = GESTURES[mood];
-    this.freeHand.lerp(FREE_HAND[gesture], blend(6));
+    this.freeHand.lerp(FREE_HAND[gesture], this.blend(6));
     const free = this.freeHand.clone();
     if (gesture === 'raise' || gesture === 'fist' || gesture === 'cheer') {
       // Vung tay theo nhịp nói.
@@ -594,11 +659,12 @@ export class LabStage {
     free.lerp(FREE_FRIGHT, fright);
     this.scientist.update({
       workHand: hand, freeHand: free, fright, joy: gesture === 'cheer' ? joy : 0, soot,
+      // Ông cúi xuống nhìn khi máy quay áp sát cốc.
       face: this.face, voice: this.voice, crouch, clock,
     });
   }
 
-  private updateVessels({ experiment, solution, additive, beaker, p, clock, hand, surface }: Frame, level: number): void {
+  private updateVessels({ experiment, solution, additive, beaker, p, clock, hand, surface, tilt, isFlowing }: Frame, level: number): void {
     const { effect } = experiment;
     const hasBeaker = !solution.apparatus;
     for (const part of this.beakerSet) {
@@ -618,7 +684,6 @@ export class LabStage {
 
     this.hotRing.emissiveIntensity = solution.hot ? 1.5 + Math.sin(clock * 3) * 0.12 : 0;
 
-    const tilt = pulse(p, ADD_START - 0.03, ADD_START + 0.01, ADD_END, ADD_END + 0.05);
     const isLiquid = additive.form === 'solution';
     this.vessel.visible = isLiquid;
     this.vessel.position.set(hand.x + 0.02, hand.y, hand.z + 0.17);
@@ -626,7 +691,7 @@ export class LabStage {
     this.vesselFill.scale.setScalar(Math.max(0.001, 1 - beaker.added * 0.999));
     this.vesselFill.position.y = -0.36 * beaker.added;
     this.vesselFill.material.color.set(additive.color);
-    this.stream.visible = isLiquid && p > ADD_START && p < ADD_END;
+    this.stream.visible = isLiquid && isFlowing;
     if (this.stream.visible) {
       const mouth = this.vessel.localToWorld(new THREE.Vector3(0.05, 0.38, 0));
       this.world.worldToLocal(mouth);
@@ -643,7 +708,7 @@ export class LabStage {
     this.scoopSugar.visible = beaker.added < 0.98;
 
     this.tank.group.visible = additive.form === 'gas';
-    this.tank.update(additive.color, smoothRange(p, ADD_START, ADD_END));
+    this.tank.update(additive.color, tilt);
 
     this.rod.group.visible = additive.form === 'wire';
     this.rod.group.position.set(hand.x, hand.y, hand.z + 0.13);
@@ -664,13 +729,13 @@ export class LabStage {
   }
 
   /** Thanh kim loại, mẩu nổi, cục chìm và lớp kim loại bám lên. */
-  private updateSolids({ experiment, additive, beaker: { extent }, p, seconds, surface, hand }: Frame): void {
+  private updateSolids({ experiment, additive, beaker: { extent }, p, seconds, surface, hand, amount }: Frame): void {
     const { effect } = experiment;
     const release = 0.11;
     const fall = clamp01((p - release) / (ADD_END - release));
     const landed = fall * fall;
 
-    this.strip.visible = additive.form === 'strip';
+    this.strip.visible = additive.form === 'strip' && !amount;
     if (this.strip.visible) {
       const start = p < release
         ? new THREE.Vector3(hand.x + 0.03, hand.y - 0.5, hand.z + 0.15)
@@ -684,7 +749,7 @@ export class LabStage {
 
     const isFloating = additive.form === 'nugget';
     const isLump = additive.form === 'lump';
-    this.nugget.visible = (isFloating && (effect !== 'explosion' || p < 0.5) && p < 0.84) || isLump;
+    this.nugget.visible = !amount && ((isFloating && (effect !== 'explosion' || p < 0.5) && p < 0.84) || isLump);
     if (this.nugget.visible) {
       const heat = isFloating ? smoothRange(p, 0.2, 0.34) : 0;
       // Kim loại phản ứng càng mạnh thì chạy càng nhanh và càng rộng.
@@ -737,10 +802,52 @@ export class LabStage {
     }
   }
 
-  private updateBubbles({ experiment: { effect }, solution, additive, p, activity, seconds, surface }: Frame): void {
+  /** Các viên chất rắn học sinh thả từng cái: viên thả trước tan trước. */
+  private updatePieces({ additive, amount, clock, hand }: Frame): void {
+    this.pieces.visible = amount?.kind === 'piece';
+    if (!amount || !this.pieces.visible) {
+      this.dropTimes.length = 0;
+      return;
+    }
+    this.dropTimes.length = Math.min(this.dropTimes.length, amount.pieces);
+    while (this.dropTimes.length < amount.pieces) {
+      this.dropTimes.push(clock);
+    }
+    const isMetal = additive.form !== 'lump';
+    this.pieces.material.color.set(additive.color);
+    this.pieces.material.metalness = isMetal ? 0.75 : 0.05;
+    this.pieces.material.roughness = isMetal ? 0.4 : 0.92;
+    const held = new THREE.Vector3(hand.x + 0.04, hand.y - 0.02, hand.z + 0.22);
+    const lastDrop = this.dropTimes[this.dropTimes.length - 1] ?? -1;
+    for (let i = 0; i < PIECES; i += 1) {
+      if (i > amount.pieces || (i === amount.pieces && amount.share >= 1)) {
+        placeInstance(this.pieces, i, 0, 0, 0, 0);
+        continue;
+      }
+      if (i === amount.pieces) {
+        // Viên kế tiếp hiện ra trên tay sau khi viên trước đã rơi.
+        const ready = clock === 0 ? 1 : smoothRange(clock - lastDrop, 0.3, 0.55);
+        placeInstance(this.pieces, i, held.x, held.y, held.z, 0.1 * ready);
+        continue;
+      }
+      const fall = clock === 0 ? 1 : clamp01((clock - this.dropTimes[i]) / PIECE_FALL_SECONDS);
+      const angle = i * 2.4;
+      const spread = i === 0 ? 0.05 : 0.16 + (i % 3) * 0.08;
+      const rest = new THREE.Vector3(
+        BEAKER_X + Math.cos(angle) * spread, FLOOR + 0.08 + (i > 5 ? 0.12 : 0), Math.sin(angle) * spread,
+      );
+      const at = held.clone().lerp(rest, fall * fall);
+      const left = clamp01(1 - (amount.reacted - i));
+      placeInstance(this.pieces, i, at.x, at.y, at.z, 0.1 * Math.cbrt(left));
+    }
+    this.pieces.instanceMatrix.needsUpdate = true;
+  }
+
+  private updateBubbles({ experiment: { effect }, solution, additive, p, activity, seconds, surface, amount }: Frame): void {
     const wet = surface - FLOOR;
     const isGasFeed = additive.form === 'gas';
-    const fizz = solution.apparatus ? 0
+    const isPile = amount?.kind === 'piece';
+    const fizz = amount ? amount.fizz : solution.apparatus ? 0
       : isGasFeed ? pulse(p, ADD_START, ADD_END, 0.8, 0.95) * 0.7
         : effect === 'gas' ? activity
           : effect === 'boil' ? pulse(p, 0.3, 0.35, 0.65, 0.95)
@@ -753,15 +860,16 @@ export class LabStage {
       return;
     }
     const nearSurface = effect === 'explosion' || effect === 'float';
-    const center = nearSurface || additive.form === 'lump' ? this.nugget.position : null;
+    const center = !isPile && (nearSurface || additive.form === 'lump') ? this.nugget.position : null;
     for (let i = 0; i < BUBBLES; i += 1) {
       const rise = (seconds * (0.45 + scatter(i, 1) * 0.7) + scatter(i, 2)) % 1;
       const angle = scatter(i, 3) * 6.28;
-      const radius = isGasFeed ? 0.02 + rise * 0.2 * scatter(i, 4)
+      const radius = isPile ? Math.sqrt(scatter(i, 4)) * 0.36
+        : isGasFeed ? 0.02 + rise * 0.2 * scatter(i, 4)
         : nearSurface ? 0.06 + scatter(i, 4) * 0.12
           : effect === 'gas' ? 0.13 + rise * 0.2 * scatter(i, 4)
             : Math.sqrt(scatter(i, 4)) * 0.47;
-      const bottom = isGasFeed ? 0.12
+      const bottom = isGasFeed || isPile ? 0.12
         : nearSurface ? wet * 0.8
           : wet * scatter(i, 5) * (additive.form === 'lump' ? 0.25 : 0.8);
       const x = (center?.x ?? BEAKER_X) + Math.cos(angle) * radius;
@@ -778,7 +886,7 @@ export class LabStage {
 
   /** Giọt bắn, bột rơi, kết tủa và tia lửa. */
   private updateDebris(frame: Frame): void {
-    const { experiment, additive, beaker: { extent, added }, p, seconds, sinceBlast, activity, surface } = frame;
+    const { experiment, additive, beaker: { extent, added }, p, seconds, sinceBlast, activity, surface, amount } = frame;
     const { effect } = experiment;
     const wet = surface - FLOOR;
 
@@ -816,10 +924,11 @@ export class LabStage {
     }
 
     // Kết tủa lơ lửng rồi dồn thành lớp dưới đáy. Đường và bột xúc tác cũng nằm ở đáy.
-    const isPrecipitate = effect === 'precipitate';
+    const settled = amount ? amount.solid : effect === 'precipitate' ? extent : null;
+    const isPrecipitate = settled !== null;
     this.flakes.visible = isPrecipitate && activity > 0.01;
     if (isPrecipitate) {
-      const color = experiment.solidColor ?? '#FFFFFF';
+      const color = amount?.solidColor ?? experiment.solidColor ?? '#FFFFFF';
       (this.flakes.material as THREE.MeshStandardMaterial).color.set(color);
       this.heap.material.color.set(color).multiplyScalar(0.82);
       for (let i = 0; i < FLAKES; i += 1) {
@@ -836,8 +945,8 @@ export class LabStage {
     }
     const isSediment = additive.form === 'powder' && effect !== 'thermite';
     const sediment = isSediment ? added * (effect === 'carbon' ? 0.24 : 0.1) * (effect === 'heat' ? 1 - extent : 1) : 0;
-    this.heap.visible = isPrecipitate ? extent > 0.02 : sediment > 0.005;
-    this.heap.scale.y = Math.max(0.001, isPrecipitate ? extent * 0.3 : sediment);
+    this.heap.visible = isPrecipitate ? settled > 0.02 : sediment > 0.005;
+    this.heap.scale.y = Math.max(0.001, isPrecipitate ? settled * 0.3 : sediment);
     if (isSediment) {
       this.heap.material.color.set(additive.color);
       if (effect === 'carbon') {
@@ -1100,8 +1209,7 @@ export class LabStage {
   }
 
   /** Lia máy vào cốc lúc phản ứng, lùi ra ở cuối. Không đụng tới góc người xem đã xoay. */
-  private updateCamera({ experiment: { effect }, p }: Frame): void {
-    const near = closeUp(effect, p);
+  private updateCamera({ experiment: { effect }, p, near }: Frame): void {
     // Phản ứng dữ dội cần chỗ, chỉ tiến lại gần một chút.
     const amount = needsRoom(effect) ? pulse(p, 0.22, 0.36, 0.9, 1) * 0.3 : near;
     const wanted = new THREE.Vector3(0.5, -0.12, 0).multiplyScalar(amount);

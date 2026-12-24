@@ -3,6 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MainLayout } from '../components/MainLayout';
 import { TopicPath } from '../components/TopicPath';
 import { pathOf, stepUrl } from '../data/topicPaths';
+import { AmountGoals } from '../simulations/reaction/amount/AmountGoals';
+import { AmountPanel } from '../simulations/reaction/amount/AmountPanel';
+import { AMOUNT_IDS, amountSpecOf } from '../simulations/reaction/amount/amounts';
+import { PourSpot } from '../simulations/reaction/amount/PourSpot';
+import { useAmountLab } from '../simulations/reaction/amount/useAmountLab';
 import { ExperimentLibrary } from '../simulations/reaction/ExperimentLibrary';
 import { HandsOn } from '../simulations/reaction/HandsOn';
 import { LabStageView } from '../simulations/reaction/LabStageView';
@@ -72,6 +77,12 @@ export function ReactionLabPage() {
   const pathIndex = path.findIndex((step) => step.kind === 'experiment' && step.id === experiment.id);
   const topicId = pathIndex >= 0 ? topicParam : null;
 
+  /** Chế độ tự chọn lượng, chỉ có ở những thí nghiệm mà lượng làm đổi kết quả. */
+  const [wantsAmount, setWantsAmount] = useState(params.get('mode') === 'amount');
+  const canChooseAmount = amountSpecOf(experiment.id) !== undefined;
+  const isAmount = wantsAmount && canChooseAmount;
+  const amountLab = useAmountLab(experiment, isAmount);
+
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
@@ -86,7 +97,7 @@ export function ReactionLabPage() {
   const lastProgressRef = useRef(0);
   const topRef = useRef<HTMLDivElement>(null);
   const isDone = progress >= 1;
-  const { line, mood } = performanceAt(experiment, progress, guess, isReady);
+  const { line, mood } = isAmount ? amountLab.performance : performanceAt(experiment, progress, guess, isReady);
 
   useEffect(() => {
     document.title = `Nitrogen · ${additive.formula} + ${solution.formula}`;
@@ -160,7 +171,7 @@ export function ReactionLabPage() {
   const guesses = useMemo(() => guessesFor(experiment), [experiment]);
 
   const select = useCallback(
-    (id: string) => {
+    (id: string, asAmount = false) => {
       const next = findExperiment(id);
       if (!next) {
         return;
@@ -170,17 +181,58 @@ export function ReactionLabPage() {
         soundRef.current?.unlock();
       }
       setExperiment(next);
+      setWantsAmount(asAmount);
       setProgress(0);
       setIsPlaying(false);
       setGuess(null);
       setIsReady(false);
       setIsHelped(false);
       const staysInPath = pathOf(topicParam).some((step) => step.kind === 'experiment' && step.id === id);
-      setParams(topicParam && staysInPath ? { exp: id, topic: topicParam } : { exp: id }, { replace: true });
+      setParams(
+        {
+          exp: id,
+          ...(topicParam && staysInPath ? { topic: topicParam } : {}),
+          ...(asAmount ? { mode: 'amount' } : {}),
+        },
+        { replace: true },
+      );
       topRef.current?.scrollIntoView({ block: 'start' });
     },
     [setParams, isMuted, topicParam],
   );
+
+  function pourAmount(isPouring: boolean) {
+    if (isPouring && !isMuted) {
+      soundRef.current?.unlock();
+      soundRef.current?.play(additive.form === 'gas' ? 'fizz' : 'pour');
+    } else if (!isPouring && amountLab.isPouring) {
+      // Buông tay là tắt tiếng ngay; âm thanh mở lại ở lần rót sau.
+      soundRef.current?.silence();
+    }
+    amountLab.pour(isPouring);
+  }
+
+  function addAmount(amount: number) {
+    if (!isMuted) {
+      soundRef.current?.unlock();
+      if (amountLab.spec?.add.kind === 'piece') {
+        soundRef.current?.play('plop');
+      }
+    }
+    amountLab.add(amount);
+  }
+
+  function submitAmount() {
+    if (amountLab.submit() === 'right' && !isMuted) {
+      soundRef.current?.unlock();
+      soundRef.current?.play('chime');
+    }
+  }
+
+  function openNextAmount() {
+    const index = AMOUNT_IDS.indexOf(experiment.id);
+    select(AMOUNT_IDS[(index + 1) % AMOUNT_IDS.length], true);
+  }
 
   function step(offset: number) {
     const index = EXPERIMENTS.indexOf(experiment);
@@ -301,6 +353,16 @@ export function ReactionLabPage() {
             {additive.formula} + {solution.formula}
           </h1>
         </div>
+        {canChooseAmount && (
+          <div className="lab-tabs" role="group" aria-label="Cách làm thí nghiệm">
+            <button type="button" aria-pressed={!isAmount} onClick={() => isAmount && select(experiment.id)}>
+              Làm theo bước
+            </button>
+            <button type="button" aria-pressed={isAmount} onClick={() => !isAmount && select(experiment.id, true)}>
+              Tự chọn lượng
+            </button>
+          </div>
+        )}
         {!topicId && (
           <div className="lab-nav">
             <button type="button" className="btn-secondary" onClick={() => step(-1)}>
@@ -325,9 +387,27 @@ export function ReactionLabPage() {
           line={line}
           onSpeak={VOICE_ENABLED ? speakLine : undefined}
           stageRef={stageRef}
+          amount={amountLab.pose}
           label={`Nhà bác học cho ${additive.formula} vào ${solution.formula}. ${isDone ? experiment.observation : ''}`}
         >
-          {isAdding && (
+          {isAmount && amountLab.spec && (
+            <>
+              <PourSpot
+                key={experiment.id}
+                kind={amountLab.spec.add.kind}
+                isPouring={amountLab.isPouring}
+                showsHint={amountLab.explored === 0}
+                stageRef={stageRef}
+                onPour={pourAmount}
+                onAdd={addAmount}
+              />
+              <div className="lab-panel">
+                {amountLab.verdict === 'right' && <Confetti />}
+                <AmountPanel lab={amountLab} onPour={pourAmount} onAdd={addAmount} />
+              </div>
+            </>
+          )}
+          {!isAmount && isAdding && (
             <HandsOn
               key={experiment.id}
               form={additive.form}
@@ -337,72 +417,87 @@ export function ReactionLabPage() {
               onPour={handlePour}
             />
           )}
-          <div className="lab-panel">
-            {phase === 0 && (
-              <div className="lab-quiz">
-                <h2>Chuyện gì sẽ xảy ra?</h2>
-                {guesses.map((option) => (
-                  <button key={option} type="button" className="lab-guess" onClick={() => handleGuess(option)}>
-                    {option}
+          {!isAmount && (
+            <div className="lab-panel">
+              {phase === 0 && (
+                <div className="lab-quiz">
+                  <h2>Chuyện gì sẽ xảy ra?</h2>
+                  {guesses.map((option) => (
+                    <button key={option} type="button" className="lab-guess" onClick={() => handleGuess(option)}>
+                      {option}
+                    </button>
+                  ))}
+                  <button type="button" className="lab-skip" onClick={() => handleGuess(null)}>
+                    Bỏ qua, làm luôn
                   </button>
-                ))}
-                <button type="button" className="lab-skip" onClick={() => handleGuess(null)}>
-                  Bỏ qua, làm luôn
-                </button>
-              </div>
-            )}
-            {(phase === 1 || phase === 2) && (
-              <figure className="lab-view">
-                <figcaption>
-                  Phóng to các hạt
-                  {experiment.effect === 'heat' && (
-                    <span className="lab-temperature">{Math.round(beaker.temperature)} °C</span>
+                </div>
+              )}
+              {(phase === 1 || phase === 2) && (
+                <figure className="lab-view">
+                  <figcaption>
+                    Phóng to các hạt
+                    {experiment.effect === 'heat' && (
+                      <span className="lab-temperature">{Math.round(beaker.temperature)} °C</span>
+                    )}
+                  </figcaption>
+                  <ParticleView
+                    particles={sampleParticles(scene, progress)}
+                    flashes={sampleFlashes(scene, progress)}
+                    flashColor={experiment.effect === 'flame' ? experiment.flame : undefined}
+                    liquidColor={PARTICLE_BACKGROUND}
+                    label={`Mô hình hạt của ${solution.formula} và ${additive.formula}`}
+                  />
+                </figure>
+              )}
+              {phase === 3 && (
+                <div className="lab-verdict" data-result={guess === null ? 'none' : guess === experiment.title ? 'right' : 'wrong'}>
+                  {guess === experiment.title && <Confetti />}
+                  {guess !== null && (
+                    <p className="lab-verdict-label">
+                      {guess === experiment.title ? 'Bạn đoán đúng!' : `Bạn đoán: ${guess}`}
+                    </p>
                   )}
-                </figcaption>
-                <ParticleView
-                  particles={sampleParticles(scene, progress)}
-                  flashes={sampleFlashes(scene, progress)}
-                  flashColor={experiment.effect === 'flame' ? experiment.flame : undefined}
-                  liquidColor={PARTICLE_BACKGROUND}
-                  label={`Mô hình hạt của ${solution.formula} và ${additive.formula}`}
-                />
-              </figure>
-            )}
-            {phase === 3 && (
-              <div className="lab-verdict" data-result={guess === null ? 'none' : guess === experiment.title ? 'right' : 'wrong'}>
-                {guess === experiment.title && <Confetti />}
-                {guess !== null && (
-                  <p className="lab-verdict-label">
-                    {guess === experiment.title ? 'Bạn đoán đúng!' : `Bạn đoán: ${guess}`}
-                  </p>
-                )}
-                <h2>{experiment.title}</h2>
-                {experiment.equation && <p className="lab-verdict-equation">{experiment.equation}</p>}
-                {(!topicId || nextInPath) && (
-                  <button type="button" className="btn-primary" onClick={goNext}>
-                    {nextInPath ? `Bước tiếp: ${nextInPath.label}` : 'Thí nghiệm tiếp theo'}
+                  <h2>{experiment.title}</h2>
+                  {experiment.equation && <p className="lab-verdict-equation">{experiment.equation}</p>}
+                  {(!topicId || nextInPath) && (
+                    <button type="button" className="btn-primary" onClick={goNext}>
+                      {nextInPath ? `Bước tiếp: ${nextInPath.label}` : 'Thí nghiệm tiếp theo'}
+                    </button>
+                  )}
+                  {topicId && !nextInPath && (
+                    <p className="lab-path-done">Hết chuỗi mô phỏng. Bấm “Làm bài tập” ở đầu trang để tự kiểm tra.</p>
+                  )}
+                  <button type="button" className="btn-secondary" onClick={redo}>
+                    Tự tay làm lại
                   </button>
-                )}
-                {topicId && !nextInPath && (
-                  <p className="lab-path-done">Hết chuỗi mô phỏng. Bấm “Làm bài tập” ở đầu trang để tự kiểm tra.</p>
-                )}
-                <button type="button" className="btn-secondary" onClick={redo}>
-                  Tự tay làm lại
-                </button>
-              </div>
-            )}
-          </div>
+                  {canChooseAmount && (
+                    <button type="button" className="btn-secondary" onClick={() => select(experiment.id, true)}>
+                      Đổi lượng xem sao
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </LabStageView>
 
+        {isAmount && <AmountGoals lab={amountLab} onSubmit={submitAmount} onNextExperiment={openNextAmount} />}
+
         <div className="lab-bar">
-          <ol className="lab-steps">
-            {['Đoán', 'Tự tay làm', 'Quan sát'].map((name, i) => (
-              <li key={name} aria-current={i === Math.min(phase, 2) ? 'step' : undefined} data-done={i < phase}>
-                {name}
-              </li>
-            ))}
-          </ol>
-          {phase >= 2 && (
+          {isAmount ? (
+            <button type="button" className="btn-secondary" disabled={amountLab.added === 0} onClick={amountLab.newCup}>
+              Cốc mới
+            </button>
+          ) : (
+            <ol className="lab-steps">
+              {['Đoán', 'Tự tay làm', 'Quan sát'].map((name, i) => (
+                <li key={name} aria-current={i === Math.min(phase, 2) ? 'step' : undefined} data-done={i < phase}>
+                  {name}
+                </li>
+              ))}
+            </ol>
+          )}
+          {!isAmount && phase >= 2 && (
             <>
               <button type="button" className="btn-secondary" onClick={handlePlay}>
                 {isPlaying ? 'Tạm dừng' : isDone ? 'Xem lại' : 'Tiếp tục'}
@@ -427,7 +522,7 @@ export function ReactionLabPage() {
               </label>
             </>
           )}
-          {phase === 1 && (
+          {!isAmount && phase === 1 && (
             <button type="button" className="lab-skip" onClick={askForHelp}>
               Nhờ bác học làm giúp
             </button>
@@ -444,7 +539,26 @@ export function ReactionLabPage() {
       </div>
 
       <section className="lab-result" aria-label="Kết quả" aria-live="polite">
-        {isDone ? (
+        {isAmount && amountLab.spec ? (
+          amountLab.moment ? (
+            <>
+              <h2>Chuyện gì đang xảy ra?</h2>
+              <p>{amountLab.moment.note}</p>
+              <dl className="lab-equations">
+                {amountLab.spec.stages.map((equation, i) => (
+                  (amountLab.outcome?.extents[i] ?? 0) > 1e-6 && (
+                    <div key={equation}>
+                      <dt>{i === 0 ? 'Phản ứng xảy ra' : 'Khi chất cho thêm còn dư'}</dt>
+                      <dd>{equation}</dd>
+                    </div>
+                  )
+                ))}
+              </dl>
+            </>
+          ) : (
+            <p className="lab-result-empty">Cho hóa chất vào cốc, lời giải thích sẽ đổi theo lượng em chọn.</p>
+          )
+        ) : isDone ? (
           <>
             <h2>{experiment.title}</h2>
             <p>{experiment.observation}</p>
@@ -493,7 +607,13 @@ export function ReactionLabPage() {
         </p>
       </section>
 
-      <ExperimentLibrary current={experiment} seen={record.seen} onSelect={select} />
+      <ExperimentLibrary
+        current={experiment}
+        isAmount={isAmount}
+        seen={record.seen}
+        solved={amountLab.allSolved}
+        onSelect={select}
+      />
 
       <p className="lab-note">
         Mô hình minh họa: kích thước, số lượng hạt và tốc độ không theo tỉ lệ thật, các phân tử nước của

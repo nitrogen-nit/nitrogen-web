@@ -3,7 +3,7 @@ import { chemicalsOf } from './reactionData';
 import { voiceId } from './professor';
 import { ADD_START, BLAST_AT } from './reactionEngine';
 
-type Cue = 'pour' | 'drop' | 'fizz' | 'boom' | 'sizzle' | 'chime' | 'flame';
+type Cue = 'pour' | 'drop' | 'plop' | 'fizz' | 'boom' | 'sizzle' | 'chime' | 'flame';
 
 /** Đang tạm tắt giọng nói: ông bác học chỉ mấp máy miệng. Đổi thành true để bật lại. */
 export const VOICE_ENABLED: boolean = false;
@@ -177,6 +177,9 @@ export class LabSound {
         break;
       case 'drop':
         this.tone(620, 180, 0.9, 0.16, 0.25);
+        break;
+      case 'plop':
+        this.tone(620, 180, 0.38, 0.16, 0.25);
         break;
       case 'fizz':
         this.hiss(6, 0.055, 5200, 3600, 'highpass');
