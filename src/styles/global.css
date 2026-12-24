@@ -238,6 +238,102 @@ select {
   outline-color: var(--nav-accent);
 }
 
+/* Chuỗi mô phỏng của một chủ đề */
+.topic-path {
+  margin-bottom: 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--surface-active-border);
+  background-color: var(--surface-active);
+}
+
+.topic-path p {
+  margin: 0;
+}
+
+.topic-path-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.topic-path-head .btn-primary {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.topic-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic-path a {
+  display: block;
+  padding: 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.topic-path a:hover {
+  border-color: var(--primary);
+}
+
+.topic-path a[aria-current='step'] {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-ink);
+}
+
+.topic-path-link {
+  align-self: flex-start;
+  margin-top: 12px;
+  color: var(--primary);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.practice-path {
+  margin-bottom: 24px;
+}
+
+.practice-path h2 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+
+.practice-path ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-path li {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.practice-path a {
+  color: var(--primary);
+  font-weight: 500;
+}
+
+/* Trang tải riêng */
+.route-loading {
+  padding: 32px var(--gutter);
+  color: var(--ink-muted);
+}
+
 /* Main Content */
 .main-content {
   flex: 1;
@@ -757,12 +853,32 @@ select {
     --nav-height: 56px;
   }
 
+  .practice-path li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Màn hình hẹp: các liên kết xuống hàng thứ hai. */
   .navbar-inner {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 0 8px;
   }
 
   .navbar-left {
-    gap: 10px;
+    display: contents;
+  }
+
+  .navbar-brand,
+  .navbar-profile {
+    min-height: 48px;
+  }
+
+  .navbar-links {
+    order: 1;
+    width: 100%;
+    min-height: 40px;
+    justify-content: space-between;
+    gap: 0;
+    overflow-x: auto;
   }
 
   .navbar-brand span {
@@ -770,7 +886,7 @@ select {
   }
 
   .navbar-link {
-    padding: 0 6px;
+    padding: 0 3px;
     font-size: 0.8125rem;
   }
 
