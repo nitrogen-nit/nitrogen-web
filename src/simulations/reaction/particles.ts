@@ -31,6 +31,10 @@ const DISSOLVED: Record<string, string> = {
   C2H5OH: '#E3E7B9', C3H8O3: '#DDEBC8', C2H6O2: '#DDEBC8', C2H4Br2: '#EBD3BF', C6H5OH: '#F3D3DA', C6H5NH2: '#DCD3F3',
   'Fe(SCN)3': '#A3141B', C20H14O4: '#F4F4F4', 'C20H12O4^2-': '#E23C8D',
   '[Ag(NH3)2]^+': '#CBD5E4', '[Cu(NH3)4]^2+': '#1B2F9E', '[C3H7O3]2Cu': '#1F47B5',
+  HNO3: '#EFE3A6', C6H6: '#E6DCC8', C6H5NO2: '#EBCF6B', C7H8: '#E6DCC8', 'C7H5O2^-': '#F1D9B8', 'C6H5O^-': '#F3C3CF',
+  'HCOO^-': '#F1D9B8', CH3COOC2H5: '#F6C98B', '(C17H35COO)3C3H5': '#F2D266', 'C17H35COO^-': '#FBE9B0',
+  '[C12H21O11]2Cu': '#1F47B5', CH3NH2: '#CBBFF0', 'CH3NH3^+': '#CBBFF0', 'C6H5NH3^+': '#DCD3F3',
+  C6H16N2: '#CBBFF0', C6H8O2Cl2: '#BFE3B4',
   St: '#F2EEDC', StI2: '#1E2A6B', Px: '#F3E7C4', 'Px2Cu^2+': '#7A3FA8', C2H4: '#D7DCE1',
 };
 const SOLID: Record<string, string> = {
@@ -39,14 +43,18 @@ const SOLID: Record<string, string> = {
   'Cu(OH)2': '#3F97D6', 'Fe(OH)3': '#9C4A1E', 'Fe(OH)2': '#C9DEC7', 'Al(OH)3': '#F4F7F9',
   BaSO4: '#FFFFFF', CaCO3: '#F1EDE4', CaC2: '#8E8A86', AgCl: '#FFFFFF', AgBr: '#F3EBB9', AgI: '#F2DB55',
   MgO: '#FFFFFF', Fe3O4: '#3B3A40', Fe2O3: '#A33B22', Al2O3: '#EEF1F4', Cu2O: '#B8371F', NH4Cl: '#FFFFFF',
-  C6H2Br3OH: '#FFFFFF', C6H2Br3NH2: '#FFFFFF',
+  C6H2Br3OH: '#FFFFFF', C6H2Br3NH2: '#FFFFFF', Ag2C2: '#F0E3A0', CuO: '#2E2B2A', CHI3: '#F2CF3A',
+  '(C17H35COO)2Ca': '#FFFFFF', PxHNO3: '#F0C02E', C12H22N2O2: '#FBFAF4',
 };
 const GAS: Record<string, string> = {
-  H2: '#FFFFFF', O2: '#F7B0AB', CO2: '#D3D8DD', SO2: '#E9EDC0', NO2: '#A8501E', 'NH3(g)': '#BFD0F7', C2H2: '#D7DCE1',
+  H2: '#FFFFFF', O2: '#F7B0AB', CO2: '#D3D8DD', SO2: '#E9EDC0', NO2: '#A8501E', 'NH3(g)': '#BFD0F7', C2H2: '#D7DCE1', CH4: '#E3E8EB',
 };
 const LABELS: Record<string, string> = {
   St: 'Tinh bột', StI2: 'Tinh bột·I₂', Px: 'Protein', 'Px2Cu^2+': 'Phức Cu²⁺', '[C3H7O3]2Cu': 'Phức Cu',
   'C6H11O7^-': 'C₆H₁₁O₇⁻', C20H14O4: 'HPh', 'C20H12O4^2-': 'Ph²⁻', C2H6O2: 'C₂H₄(OH)₂', C3H8O3: 'C₃H₅(OH)₃',
+  C7H8: 'C₆H₅CH₃', 'C7H5O2^-': 'C₆H₅COO⁻', '(C17H35COO)3C3H5': 'Chất béo', 'C17H35COO^-': 'Xà phòng⁻',
+  '(C17H35COO)2Ca': 'Cặn Ca', '[C12H21O11]2Cu': 'Phức Cu', PxHNO3: 'Protein–NO₂', C6H16N2: 'Diamine',
+  C6H8O2Cl2: 'Acyl chloride', C12H22N2O2: 'Nylon',
 };
 
 function readableInk(fill: string): string {

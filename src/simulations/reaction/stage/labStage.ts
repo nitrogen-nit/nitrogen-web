@@ -55,6 +55,15 @@ export interface AmountPose {
   liquidColor: string;
   temperature: number;
   boardLines: string[];
+  /** Có khi học sinh tự pha chế: hóa chất và mực nước không theo thí nghiệm nào. */
+  bench?: {
+    solution: Solution;
+    additive: Additive;
+    /** Mực nước so với lúc đầy nhất, 0 → 1. */
+    fill: number;
+    /** Mọi viên chất rắn đã thả và phần còn lại của từng viên. */
+    pieces: { color: string; left: number }[];
+  };
 }
 
 export interface ScreenPoint {
@@ -111,6 +120,8 @@ const HAND_POUR = new THREE.Vector3(0.02, 2.0, 0);
 const HAND_DROP = new THREE.Vector3(0.42, 2.12, -0.08);
 const HAND_VALVE = new THREE.Vector3(-0.42, 1.06, 0.26);
 const HAND_FLAME = new THREE.Vector3(-0.11, 1.62, 0.0);
+/** Kéo sợi nylon lên khỏi cốc. */
+const HAND_PULL = new THREE.Vector3(0.12, 2.3, 0);
 const HAND_FRIGHT = new THREE.Vector3(-0.42, 2.8, -0.55);
 const FREE_REST = new THREE.Vector3(-1.9, 0.42, -0.35);
 const TANK_X = -0.42;
@@ -138,12 +149,16 @@ const FLAKES = 110;
 const FOAM = 300;
 const PLATING = 130;
 const PIECES = 12;
+/** Độ dày thật của lớp chất lỏng nổi khi `size` bằng 1. */
+const LAYER_HEIGHT = 0.34;
 const PIECE_FALL_SECONDS = 0.45;
+/** Mực nước cao nhất khi tự pha chế. */
+const BENCH_DEPTH = 1.2;
 /** Lúc tự chọn lượng, máy quay lại gần vừa đủ để vẫn thấy bình đang rót. */
 const AMOUNT_CLOSE_UP = 0.4;
 
 function needsRoom(effect: Experiment['effect']): boolean {
-  return effect === 'explosion' || effect === 'boil' || effect === 'foam' || effect === 'thermite' || effect === 'carbon';
+  return effect === 'rope' || effect === 'explosion' || effect === 'boil' || effect === 'foam' || effect === 'thermite' || effect === 'carbon';
 }
 
 /** 0 → 1: máy quay áp sát cốc; xong thì lùi lại một phần để thấy cả bảng. */
@@ -153,8 +168,8 @@ function closeUp(effect: Experiment['effect'], p: number): number {
 
 /** Phương trình dài thì xuống dòng ở mũi tên để chữ trên bảng đủ to. */
 function splitEquation(text: string): string[] {
-  const [left, right] = text.split(' → ');
-  return right && text.length > 30 ? [left, `→ ${right}`] : [text];
+  const [left, arrow, right] = text.split(/ (→|⇌) /);
+  return right && text.length > 30 ? [left, `${arrow} ${right}`] : [text];
 }
 
 /** Chỗ bàn tay cần tới để cho hóa chất vào. */
@@ -226,10 +241,16 @@ export class LabStage {
   private elapsed = 0;
   private tilt = 0;
   /** Thời điểm thả từng viên, theo `clock`. */
+  private readonly pieceColor = new THREE.Color();
   private readonly dropTimes: number[] = [];
   private readonly board = new Blackboard();
 
   private readonly liquid: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshPhysicalMaterial>;
+  private readonly layer: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshPhysicalMaterial>;
+  /** Đũa thủy tinh cuốn sợi nylon. */
+  private readonly reel = new THREE.Group();
+  private readonly spool: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>;
+  private readonly thread: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshStandardMaterial>;
   private readonly hotRing: THREE.MeshStandardMaterial;
   private readonly blastLight = new THREE.PointLight('#FFC35A', 0, 14);
   private readonly stream: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshPhysicalMaterial>;
@@ -333,6 +354,19 @@ export class LabStage {
       }),
     );
     this.liquid.renderOrder = 2;
+    this.layer = new THREE.Mesh(
+      new THREE.CylinderGeometry(RADIUS, RADIUS, 1, 56),
+      new THREE.MeshPhysicalMaterial({ transparent: true, roughness: 0.08, clearcoat: 1, depthWrite: false }),
+    );
+    this.layer.renderOrder = 3;
+    const nylon = new THREE.MeshStandardMaterial({ color: '#FBFAF4', roughness: 0.55, flatShading: true });
+    this.spool = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.3, 9), nylon);
+    this.spool.rotation.z = Math.PI / 2;
+    const rod = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.85, 6, 14), glassMaterial());
+    rod.rotation.z = Math.PI / 2;
+    this.reel.add(shadowed(this.spool), rod);
+    this.thread = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.034, 1, 10), nylon));
+    this.world.add(this.layer, this.reel, this.thread);
     const beaker = new THREE.Mesh(
       lathe([
         [0, 0], [0.54, 0], [0.58, 0.04], [0.58, 1.44], [0.65, 1.5], [0.63, 1.52],
@@ -575,11 +609,11 @@ export class LabStage {
     }
     this.elapsed = clock - this.lastClock;
     this.lastClock = clock;
-    const { solution, additive } = chemicalsOf(experiment);
+    const { solution, additive } = amount?.bench ?? chemicalsOf(experiment);
     const { effect } = experiment;
     const p = amount ? 0 : progress;
     const beaker = amount
-      ? { added: amount.share, extent: 0, liquidColor: amount.liquidColor, temperature: amount.temperature }
+      ? { added: amount.share, extent: 0, liquidColor: amount.liquidColor, temperature: amount.temperature, turbidity: 0, layer: null }
       : sampleBeaker(experiment, p);
     const seconds = amount ? clock : (p * DURATION_MS) / 1000;
     const blastAt = BLAST_AT[effect];
@@ -587,12 +621,15 @@ export class LabStage {
 
     const violent = effect === 'boil' ? pulse(p, 0.32, 0.36, 0.6, 0.92) : 0;
     const rise = additive.form === 'solution' ? (effect === 'boil' ? 0.18 : 0.42) : 0.05;
-    const level = 0.56 + rise * beaker.added + violent * Math.sin(seconds * 23) * 0.025;
+    const level = amount?.bench
+      ? Math.max(0.001, amount.bench.fill * BENCH_DEPTH)
+      : 0.56 + rise * beaker.added + violent * Math.sin(seconds * 23) * 0.025;
 
     this.tilt += ((amount?.isPouring ? 1 : 0) - this.tilt) * this.blend(13);
     const { form } = additive;
     // Que đốt phải giữ trong lửa suốt thí nghiệm, van khí mở lâu hơn một lần rót.
-    const holdUntil = form === 'wire' ? 0.86 : form === 'gas' ? 0.3 : ADD_END + 0.01;
+    // Kéo sợi nylon thì tay không về chỗ cũ.
+    const holdUntil = effect === 'rope' ? 2 : form === 'wire' ? 0.86 : form === 'gas' ? 0.3 : ADD_END + 0.01;
     const motion = amount
       ? { reach: 1, tilt: this.tilt, isFlowing: this.tilt > 0.6, near: AMOUNT_CLOSE_UP }
       : {
@@ -615,6 +652,7 @@ export class LabStage {
     this.updateVessels(frame, level);
     this.updateSolids(frame);
     this.updatePieces(frame);
+    this.updateRope(frame);
     this.updateBubbles(frame);
     this.updateDebris(frame);
     this.updateFoam(frame);
@@ -639,6 +677,9 @@ export class LabStage {
     const soot = effect === 'explosion' ? smoothRange(p, 0.5, 0.53) : 0;
 
     hand.copy(HAND_REST).lerp(handTarget(form), reach).lerp(HAND_FRIGHT, fright);
+    if (effect === 'rope') {
+      hand.lerp(HAND_PULL, smoothRange(p, 0.22, 0.34));
+    }
     this.hand.copy(hand);
     hand.y += Math.sin(clock * 1.7) * 0.012;
 
@@ -673,19 +714,29 @@ export class LabStage {
     this.burner.visible = solution.apparatus === 'burner';
     this.crucible.group.visible = solution.apparatus === 'crucible';
 
-    this.liquid.scale.y = level;
-    this.liquid.position.set(BEAKER_X, FLOOR + level / 2, 0);
+    const top = (beaker.layer?.size ?? 0) * LAYER_HEIGHT;
+    this.liquid.scale.y = level - top;
+    this.liquid.position.set(BEAKER_X, FLOOR + (level - top) / 2, 0);
+    this.layer.visible = hasBeaker && top > 0.004;
+    if (beaker.layer && this.layer.visible) {
+      this.layer.scale.y = top;
+      this.layer.position.set(BEAKER_X, FLOOR + level - top / 2, 0);
+      this.layer.material.color.setStyle(beaker.layer.color);
+      this.layer.material.opacity = 0.62 + 0.36 * beaker.layer.solidity;
+      this.layer.material.roughness = 0.08 + 0.8 * beaker.layer.solidity;
+      this.layer.material.clearcoat = 1 - beaker.layer.solidity;
+    }
     const { color } = this.liquid.material;
     color.setStyle(beaker.liquidColor);
     // Dung dịch càng đậm màu hoặc càng tối thì càng ít trong suốt.
     const hsl = color.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
     const depth = Math.max(hsl.s * (1 - Math.abs(2 * hsl.l - 1)) * 0.9, 1 - hsl.l * 1.25);
-    this.liquid.material.opacity = 0.2 + 0.72 * clamp01(depth);
+    this.liquid.material.opacity = 0.2 + 0.72 * Math.max(clamp01(depth), beaker.turbidity);
 
     this.hotRing.emissiveIntensity = solution.hot ? 1.5 + Math.sin(clock * 3) * 0.12 : 0;
 
     const isLiquid = additive.form === 'solution';
-    this.vessel.visible = isLiquid;
+    this.vessel.visible = isLiquid && !(effect === 'rope' && p > 0.25);
     this.vessel.position.set(hand.x + 0.02, hand.y, hand.z + 0.17);
     this.vessel.rotation.z = -tilt * 1.95;
     this.vesselFill.scale.setScalar(Math.max(0.001, 1 - beaker.added * 0.999));
@@ -802,9 +853,28 @@ export class LabStage {
     }
   }
 
+  /** Sợi nylon hình thành ở mặt phân cách, kéo tới đâu cuốn vào đũa tới đó. */
+  private updateRope({ experiment: { effect }, p, hand, surface }: Frame): void {
+    const isPulling = effect === 'rope' && p > 0.25;
+    this.reel.visible = isPulling;
+    this.thread.visible = isPulling;
+    if (!isPulling) {
+      return;
+    }
+    const wound = smoothRange(p, 0.3, 0.98);
+    const radius = 0.032 + wound * 0.1;
+    this.reel.position.set(BEAKER_X - 0.08, hand.y, hand.z + 0.17);
+    this.spool.position.x = 0.08;
+    this.spool.scale.set(radius, 1, radius);
+    this.reel.rotation.x = wound * 46;
+    const from = new THREE.Vector3(BEAKER_X, surface - 0.1, 0);
+    stretchBetween(this.thread, from, new THREE.Vector3(BEAKER_X, hand.y, this.reel.position.z + radius * 0.8));
+  }
+
   /** Các viên chất rắn học sinh thả từng cái: viên thả trước tan trước. */
   private updatePieces({ additive, amount, clock, hand }: Frame): void {
-    this.pieces.visible = amount?.kind === 'piece';
+    const bench = amount?.bench;
+    this.pieces.visible = amount?.kind === 'piece' || bench !== undefined;
     if (!amount || !this.pieces.visible) {
       this.dropTimes.length = 0;
       return;
@@ -814,13 +884,22 @@ export class LabStage {
       this.dropTimes.push(clock);
     }
     const isMetal = additive.form !== 'lump';
-    this.pieces.material.color.set(additive.color);
-    this.pieces.material.metalness = isMetal ? 0.75 : 0.05;
-    this.pieces.material.roughness = isMetal ? 0.4 : 0.92;
+    // Tự pha chế thì mỗi viên một chất, nên màu nằm ở từng viên.
+    this.pieces.material.color.set(bench ? '#FFFFFF' : additive.color);
+    this.pieces.material.metalness = bench ? 0.35 : isMetal ? 0.75 : 0.05;
+    this.pieces.material.roughness = bench ? 0.5 : isMetal ? 0.4 : 0.92;
+    if (bench) {
+      for (let i = 0; i < PIECES; i += 1) {
+        this.pieces.setColorAt(i, this.pieceColor.set(bench.pieces[i]?.color ?? additive.color));
+      }
+      if (this.pieces.instanceColor) {
+        this.pieces.instanceColor.needsUpdate = true;
+      }
+    }
     const held = new THREE.Vector3(hand.x + 0.04, hand.y - 0.02, hand.z + 0.22);
     const lastDrop = this.dropTimes[this.dropTimes.length - 1] ?? -1;
     for (let i = 0; i < PIECES; i += 1) {
-      if (i > amount.pieces || (i === amount.pieces && amount.share >= 1)) {
+      if (i > amount.pieces || (i === amount.pieces && (amount.share >= 1 || amount.kind !== 'piece'))) {
         placeInstance(this.pieces, i, 0, 0, 0, 0);
         continue;
       }
@@ -837,7 +916,7 @@ export class LabStage {
         BEAKER_X + Math.cos(angle) * spread, FLOOR + 0.08 + (i > 5 ? 0.12 : 0), Math.sin(angle) * spread,
       );
       const at = held.clone().lerp(rest, fall * fall);
-      const left = clamp01(1 - (amount.reacted - i));
+      const left = bench ? bench.pieces[i].left : clamp01(1 - (amount.reacted - i));
       placeInstance(this.pieces, i, at.x, at.y, at.z, 0.1 * Math.cbrt(left));
     }
     this.pieces.instanceMatrix.needsUpdate = true;
@@ -845,8 +924,8 @@ export class LabStage {
 
   private updateBubbles({ experiment: { effect }, solution, additive, p, activity, seconds, surface, amount }: Frame): void {
     const wet = surface - FLOOR;
-    const isGasFeed = additive.form === 'gas';
-    const isPile = amount?.kind === 'piece';
+    const isGasFeed = additive.form === 'gas' && (!amount?.bench || amount.isPouring);
+    const isPile = amount?.kind === 'piece' || (amount?.bench !== undefined && !isGasFeed);
     const fizz = amount ? amount.fizz : solution.apparatus ? 0
       : isGasFeed ? pulse(p, ADD_START, ADD_END, 0.8, 0.95) * 0.7
         : effect === 'gas' ? activity
@@ -1119,7 +1198,7 @@ export class LabStage {
     const gasBlue = new THREE.Color('#2F6BFF');
     const tip = isBurner ? this.sampleTip() : null;
     // Cộng sáng làm mọi màu cháy thành trắng; lửa cần đúng màu thì phải trộn thường.
-    const keepsColor = effect === 'flame' || effect === 'float' || experiment.id === 's-o2';
+    const keepsColor = effect === 'flame' || effect === 'float' || experiment.id === 's-o2' || experiment.id === 'c2h5oh-o2';
 
     this.flames.forEach((sprite, i) => {
       const { material } = sprite;

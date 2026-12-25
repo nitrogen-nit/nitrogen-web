@@ -5,9 +5,12 @@ import { DemoSignInPage } from './pages/DemoSignInPage';
 import { LandingPage } from './pages/LandingPage';
 import { PracticePreviewPage } from './pages/PracticePreviewPage';
 
-// Tách riêng vì hai trang này kéo theo thư viện 3D.
+// Tách riêng vì các trang này kéo theo thư viện 3D.
 const ReactionLabPage = lazy(() =>
   import('./pages/ReactionLabPage').then((module) => ({ default: module.ReactionLabPage })),
+);
+const BenchPage = lazy(() =>
+  import('./pages/BenchPage').then((module) => ({ default: module.BenchPage })),
 );
 const ElementsPage = lazy(() =>
   import('./pages/ElementsPage').then((module) => ({ default: module.ElementsPage })),
@@ -34,6 +37,14 @@ export function App() {
           element={
             <Suspense fallback={<p className="route-loading">Đang mở phòng thí nghiệm…</p>}>
               <ReactionLabPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/lab/free"
+          element={
+            <Suspense fallback={<p className="route-loading">Đang mở phòng thí nghiệm…</p>}>
+              <BenchPage />
             </Suspense>
           }
         />

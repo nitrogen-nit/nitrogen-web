@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BookIcon } from '../components/ChemistryGraphics';
 import { ContinuePracticeCard } from '../components/ContinuePracticeCard';
+import { LabShowcase } from '../components/LabShowcase';
 import { MainLayout } from '../components/MainLayout';
 import { TopicCard } from '../components/TopicCard';
 import { DEMO_PROFILE } from '../data/mockPracticeData';
@@ -185,6 +186,13 @@ export function DashboardPage() {
         onTopicAction={(topic) => void handleTopicAction(topic)}
         onRetry={() => void fetchDashboard()}
       />
+
+      <section className="dashboard-lab" aria-labelledby="lab-heading">
+        <h2 id="lab-heading" className="section-heading">
+          Phòng thí nghiệm
+        </h2>
+        <LabShowcase />
+      </section>
 
       <section id="topics" className="topics-section" aria-labelledby="topics-heading">
         <h2 id="topics-heading" className="section-heading">

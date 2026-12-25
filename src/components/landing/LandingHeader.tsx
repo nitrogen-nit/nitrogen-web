@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 
-export type LandingSectionId = 'molecules' | 'practice' | 'about' | 'help';
+export type LandingSectionId = 'molecules' | 'lab' | 'practice' | 'about' | 'help';
 
 interface LandingHeaderProps {
   activeSection: LandingSectionId;
@@ -13,6 +13,7 @@ interface LandingHeaderProps {
 
 const SECTION_LINKS: Array<{ id: LandingSectionId; label: string }> = [
   { id: 'molecules', label: 'Phân tử' },
+  { id: 'lab', label: 'Thí nghiệm' },
   { id: 'practice', label: 'Luyện tập' },
   { id: 'about', label: 'Giới thiệu' },
   { id: 'help', label: 'Hướng dẫn' },

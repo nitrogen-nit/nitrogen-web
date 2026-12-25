@@ -85,9 +85,9 @@ export function sumCompositions(items: { count: number; formula: string }[]): Co
   return total;
 }
 
-/** Tách `2Na + 2HCl → 2NaCl + H₂↑` thành hai vế, mỗi vế gồm hệ số và công thức. */
+/** Tách `2Na + 2HCl → 2NaCl + H₂↑` thành hai vế, mỗi vế gồm hệ số và công thức. Mũi tên có thể là `⇌`. */
 export function parseEquation(equation: string) {
-  const [left, right] = equation.split('→').map((side) =>
+  const [left, right] = equation.split(/→|⇌/).map((side) =>
     side.split(' + ').map((term) => {
       const match = /^(\d*)(.+)$/.exec(term.trim());
       return { count: Number(match?.[1]) || 1, formula: match?.[2] ?? '' };

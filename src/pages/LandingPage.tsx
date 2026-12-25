@@ -17,6 +17,7 @@ import {
 } from '../components/landing/moleculeMath';
 import { PracticeSection } from '../components/landing/PracticeSection';
 import { ValueSection } from '../components/landing/ValueSection';
+import { LabShowcase } from '../components/LabShowcase';
 import { isDemoStudentSignedIn } from '../services/demoSession';
 import '../styles/landing.css';
 
@@ -273,7 +274,7 @@ export function LandingPage() {
   ]);
 
   useEffect(() => {
-    const ids: LandingSectionId[] = ['molecules', 'practice', 'about', 'help'];
+    const ids: LandingSectionId[] = ['molecules', 'lab', 'practice', 'about', 'help'];
 
     function updateCurrentSection() {
       const offset = 120;
@@ -346,6 +347,15 @@ export function LandingPage() {
           stageRef={stageRef}
           onJumpToPractice={() => scrollToSection('practice')}
         />
+        <section id="lab" className="landing-lab" aria-labelledby="lab-heading">
+          <div className="landing-container">
+            <h2 id="lab-heading" className="landing-h2">
+              Vào phòng thí nghiệm
+            </h2>
+            <p className="landing-section-lead">Tự tay làm phản ứng cùng nhà bác học, không cần đăng nhập.</p>
+            <LabShowcase />
+          </div>
+        </section>
         <PracticeSection isSignedIn={isSignedIn} />
         <ValueSection isSignedIn={isSignedIn} />
         <HelpSection />

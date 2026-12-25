@@ -6,7 +6,8 @@ import { parseEquation, parseFormula } from '../../chemistry/formula';
 
 export type Effect =
   | 'none' | 'color' | 'gas' | 'precipitate' | 'plating' | 'heat' | 'boil' | 'carbon'
-  | 'explosion' | 'float' | 'foam' | 'mirror' | 'flame' | 'burn' | 'thermite';
+  | 'explosion' | 'float' | 'foam' | 'mirror' | 'flame' | 'burn' | 'thermite'
+  | 'layers' | 'rope';
 
 export type Grade = 10 | 11 | 12;
 
@@ -43,6 +44,19 @@ export interface ExperimentSpec {
   /** Màu khói hoặc khí thoát ra. */
   fumes?: string;
   flame?: string;
+  /** Độ đục của dung dịch lúc đầu và lúc xong, 0 → 1. */
+  turbidity?: [number, number];
+  /** Lớp chất lỏng không tan nổi bên trên. */
+  layer?: {
+    /** Lớp này do chất rót vào tạo ra, không có sẵn trong cốc. */
+    isPoured?: boolean;
+    /** Độ dày lúc đầu và lúc xong, 0 → 1. */
+    size: [number, number];
+    color: string;
+    endColor?: string;
+    /** Đặc lại thành khối khi xong. */
+    isSolid?: boolean;
+  };
   /** Độ thay đổi nhiệt độ (°C). */
   temperature?: number;
 }
