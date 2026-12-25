@@ -1,7 +1,9 @@
 import type { ExperimentSpec } from '../reactionData';
 
+const ESTER = 'Ester – lipid';
 const CARBOHYDRATE = 'Carbohydrate';
 const PROTEIN = 'Amine và protein';
+const POLYMER = 'Polymer';
 const S_BLOCK = 'Kim loại nhóm IA và IIA';
 const FLAME = 'Màu ngọn lửa';
 const TRANSITION = 'Nhôm, kim loại chuyển tiếp và phức chất';
@@ -19,6 +21,36 @@ const LIGHT =
   'Nhiệt đẩy electron lên mức năng lượng cao. Khi rơi về, electron phát ra ánh sáng có màu riêng của từng nguyên tố.';
 
 export const GRADE_12: ExperimentSpec[] = [
+  {
+    id: 'ester-naoh', chapter: ESTER, solution: 'esterHot', additive: 'naoh', effect: 'layers',
+    title: 'Lớp ester tan mất', wrong: ['Lớp ester đông cứng', 'Có kết tủa trắng'],
+    quip: 'Hai lớp không chịu hòa vào nhau. Ta sẽ hòa giải!',
+    observation: 'Lớp ester bên trên mỏng dần rồi biến mất, cốc chỉ còn một chất lỏng đồng nhất.',
+    equation: 'CH₃COOC₂H₅ + NaOH → CH₃COONa + C₂H₅OH',
+    explanation: 'NaOH thủy phân ester thành muối và alcohol, cả hai đều tan trong nước. Trong kiềm, phản ứng xảy ra một chiều, khác với thủy phân trong acid.',
+    cup: '3 CH3COOC2H5 2 H2O', adds: '3 Na^+ 3 OH^-', step: 'CH3COOC2H5 OH^- > CH3COO^- C2H5OH x3',
+    layer: { size: [0.9, 0], color: '#F6E3A8' },
+  },
+  {
+    id: 'fat-naoh', chapter: ESTER, solution: 'fatHot', additive: 'naoh', effect: 'layers',
+    title: 'Dầu ăn hóa thành xà phòng', wrong: ['Dầu ăn bốc cháy', 'Dầu ăn hóa than đen'],
+    quip: 'Hôm nay ta nấu xà phòng! Tắm thì để mai.',
+    observation: 'Lớp dầu vàng đặc dần thành khối trắng nổi lên trên.',
+    equation: '(C₁₇H₃₅COO)₃C₃H₅ + 3NaOH → 3C₁₇H₃₅COONa + C₃H₅(OH)₃',
+    explanation: 'Phản ứng xà phòng hóa: chất béo là ester của glycerol, bị kiềm thủy phân thành muối của acid béo (xà phòng) và glycerol. Thêm muối ăn thì xà phòng tách ra và nổi lên.',
+    safety: 'NaOH đặc nóng gây bỏng nặng. Phải đeo kính và găng tay.',
+    cup: '2 (C17H35COO)3C3H5', adds: '6 Na^+ 6 OH^-', step: '(C17H35COO)3C3H5 3 OH^- > 3 C17H35COO^- C3H8O3 x2',
+    layer: { size: [0.95, 0.85], color: '#F0C63C', endColor: '#FBF8EE', isSolid: true },
+  },
+  {
+    id: 'soap-cacl2', chapter: ESTER, solution: 'soap', additive: 'cacl2', effect: 'precipitate',
+    title: 'Cặn trắng lợn cợn', wrong: ['Bọt xà phòng nổi nhiều hơn', 'Dung dịch hóa hồng'],
+    quip: 'Giặt đồ bằng nước giếng mà mãi không lên bọt? Thủ phạm đây!',
+    observation: 'Nước xà phòng nổi cặn trắng không tan.',
+    equation: '2C₁₇H₃₅COONa + CaCl₂ → (C₁₇H₃₅COO)₂Ca↓ + 2NaCl',
+    explanation: 'Ca²⁺ trong nước cứng kết tủa với gốc acid béo, làm xà phòng mất tác dụng và bám cặn lên vải. Chất giặt rửa tổng hợp không bị như vậy.',
+    cup: '4 C17H35COO^- 4 Na^+', adds: '2 Ca^2+ 4 Cl^-', step: '2 C17H35COO^- Ca^2+ > (C17H35COO)2Ca x2', color: '#DCEBF5', solidColor: '#FFFFFF', turbidity: [0.3, 0],
+  },
   {
     id: 'glucose-tollens', chapter: CARBOHYDRATE, solution: 'tollens', additive: 'glucose', effect: 'mirror',
     title: 'Bạc bám sáng như gương', wrong: ['Dung dịch hóa tím', 'Glucose hóa than'],
@@ -48,6 +80,15 @@ export const GRADE_12: ExperimentSpec[] = [
     cup: '4 St 3 H2O', adds: '4 I2', step: 'St I2 > StI2 x4', color: '#2A1A6B',
   },
   {
+    id: 'sucrose-cuoh2', chapter: CARBOHYDRATE, solution: 'cuoh2', additive: 'sucrose', effect: 'color',
+    title: 'Dung dịch xanh lam trong suốt', wrong: ['Có kết tủa đỏ gạch', 'Dung dịch hóa tím'],
+    quip: 'Đường trong bếp thôi, mà tạo ra màu của đại dương!',
+    observation: 'Kết tủa xanh tan ra, tạo dung dịch xanh lam trong suốt.',
+    equation: '2C₁₂H₂₂O₁₁ + Cu(OH)₂ → (C₁₂H₂₁O₁₁)₂Cu + 2H₂O',
+    explanation: 'Saccharose có nhiều nhóm –OH cạnh nhau nên hòa tan Cu(OH)₂ giống glycerol. Nhưng nó không có nhóm –CHO, nên đun nóng cũng không cho kết tủa đỏ gạch như glucose.',
+    cup: '2 Cu(OH)2 2 H2O', adds: '4 C12H22O11', step: '2 C12H22O11 Cu(OH)2 > [C12H21O11]2Cu 2 H2O x2', color: '#2A55C4',
+  },
+  {
     id: 'aniline-br2', chapter: PROTEIN, solution: 'aniline', additive: 'br2', effect: 'precipitate',
     title: 'Kết tủa trắng, bromine mất màu', wrong: ['Kết tủa xanh lam', 'Sủi bọt khí nâu'],
     quip: 'Quen không? Nó giống phenol đến kì lạ.',
@@ -64,6 +105,44 @@ export const GRADE_12: ExperimentSpec[] = [
     observation: 'Dung dịch chuyển sang màu tím đặc trưng.',
     explanation: 'Cu²⁺ trong môi trường kiềm tạo phức màu tím với các liên kết peptide của protein. Đây là phản ứng màu biuret, dùng để nhận biết protein.',
     cup: '4 Px 2 Na^+ 2 OH^-', adds: '2 Cu^2+ 2 SO4^2-', step: 'Cu^2+ 2 Px > Px2Cu^2+ x2', color: '#7A3FA8',
+  },
+  {
+    id: 'ch3nh2-fecl3', chapter: PROTEIN, solution: 'fecl3', additive: 'methylamine', effect: 'precipitate',
+    title: 'Kết tủa nâu đỏ', wrong: ['Dung dịch đỏ như máu', 'Kết tủa trắng'],
+    quip: 'Mùi cá ươn này là của amine. Bịt mũi lại mà xem!',
+    observation: 'Màu vàng nâu nhạt dần, xuất hiện kết tủa nâu đỏ.',
+    equation: '3CH₃NH₂ + FeCl₃ + 3H₂O → Fe(OH)₃↓ + 3CH₃NH₃Cl',
+    explanation: 'Methylamine có tính base: nó nhận H⁺ của nước, để lại OH⁻ kết tủa với Fe³⁺. Tác dụng giống hệt dung dịch ammonia.',
+    cup: '2 Fe^3+ 6 Cl^- 6 H2O', adds: '6 CH3NH2', step: 'Fe^3+ 3 CH3NH2 3 H2O > Fe(OH)3 3 CH3NH3^+ x2', color: '#EAF1F4', solidColor: '#9C4A1E',
+  },
+  {
+    id: 'aniline-hcl', chapter: PROTEIN, solution: 'anilineWater', additive: 'hcl', effect: 'color',
+    title: 'Hỗn hợp đục hóa trong', wrong: ['Có kết tủa trắng', 'Sủi bọt khí'],
+    quip: 'Aniline không chịu tan trong nước. Cho nó gặp acid xem!',
+    observation: 'Hỗn hợp đục trở nên trong suốt, đồng nhất.',
+    equation: 'C₆H₅NH₂ + HCl → C₆H₅NH₃Cl', secondary: 'C₆H₅NH₂ + H⁺ → C₆H₅NH₃⁺',
+    explanation: 'Nhóm –NH₂ có tính base nên nhận H⁺ tạo muối tan. Thêm NaOH vào thì aniline tách ra, cốc lại đục. Người ta rửa lọ đựng aniline bằng HCl loãng là vì vậy.',
+    cup: '4 C6H5NH2', adds: '4 H^+ 4 Cl^-', step: 'C6H5NH2 H^+ > C6H5NH3^+ x4', color: '#DCEBF5', turbidity: [1, 0],
+  },
+  {
+    id: 'protein-hno3', chapter: PROTEIN, solution: 'egg', additive: 'hno3', effect: 'precipitate',
+    title: 'Đông lại thành kết tủa vàng', wrong: ['Dung dịch hóa tím', 'Dung dịch hóa xanh lam'],
+    quip: 'Acid này dính vào tay là da vàng khè cả tuần. Ta biết rõ lắm…',
+    observation: 'Lòng trắng trứng đông lại, xuất hiện kết tủa màu vàng.',
+    explanation: 'HNO₃ gắn nhóm –NO₂ vào vòng benzene có trong một số amino acid của protein, tạo sản phẩm màu vàng, đồng thời làm protein đông tụ.',
+    safety: 'HNO₃ đặc gây bỏng và làm vàng da. Phải đeo găng tay.',
+    cup: '3 Px 3 H2O', adds: '3 H^+ 3 NO3^-', step: 'Px H^+ NO3^- > PxHNO3 x3', solidColor: '#F0C02E',
+  },
+  {
+    id: 'nylon', chapter: POLYMER, solution: 'diamine', additive: 'acylChloride', effect: 'rope',
+    title: 'Kéo ra được sợi nylon dài', wrong: ['Hai lớp hòa vào nhau', 'Có khói trắng bay lên'],
+    quip: 'Ảo thuật rút khăn từ cốc rỗng ư? Trò trẻ con! Xem ta đây!',
+    observation: 'Màng trắng hình thành giữa hai lớp chất lỏng. Kéo màng lên thì được một sợi dài liên tục.',
+    equation: 'H₂N(CH₂)₆NH₂ + ClCO(CH₂)₄COCl → [HN(CH₂)₆NHCO(CH₂)₄CO] + 2HCl',
+    explanation: 'Phản ứng trùng ngưng tạo nylon-6,6, viết cho một mắt xích. Hai chất chỉ gặp nhau ở mặt phân cách, nên kéo sợi đi tới đâu, polymer mới sinh ra tới đó.',
+    safety: 'Adipoyl chloride ăn da và cay mắt. Phải đeo găng tay, làm trong tủ hút.',
+    cup: '3 C6H16N2 3 H2O', adds: '3 C6H8O2Cl2', step: 'C6H16N2 C6H8O2Cl2 > C12H22N2O2 2 HCl x3', solidColor: '#FBFAF4',
+    layer: { isPoured: true, size: [0.6, 0.6], color: '#F1E9CC' },
   },
   {
     id: 'li-h2o', chapter: S_BLOCK, solution: 'waterPh', additive: 'li', effect: 'float',

@@ -10,6 +10,7 @@ import { PourSpot } from '../simulations/reaction/amount/PourSpot';
 import { useAmountLab } from '../simulations/reaction/amount/useAmountLab';
 import { ExperimentLibrary } from '../simulations/reaction/ExperimentLibrary';
 import { HandsOn } from '../simulations/reaction/HandsOn';
+import { LabModes } from '../simulations/reaction/LabModes';
 import { LabStageView } from '../simulations/reaction/LabStageView';
 import { ParticleView } from '../simulations/reaction/ParticleView';
 import { loadLabProgress, rankFor, recordResult } from '../simulations/reaction/labProgress';
@@ -342,6 +343,7 @@ export function ReactionLabPage() {
   return (
     <MainLayout>
       <div ref={topRef}>
+        <LabModes />
         <TopicPath topicId={topicId} current={{ kind: 'experiment', id: experiment.id }} onOpenExperiment={select} />
       </div>
       <div className="lab-header">

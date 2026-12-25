@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, type RefObject } from 'react';
 import { MoleculeCanvas, type CanvasIntroMode } from './MoleculeCanvas';
 import {
@@ -157,6 +158,10 @@ export function MoleculeLesson({
             >
               Thử làm 1 câu hỏi
             </a>
+
+            <Link to="/lab" className="landing-secondary-link">
+              Vào phòng thí nghiệm
+            </Link>
           </div>
         </div>
 

@@ -265,7 +265,10 @@ export function buildScene(experiment: Experiment): Scene {
           at: electrons > 0 ? at - TRANSFER : at,
           meet: atom.home,
           product: to,
-          end: { x: atom.home.x + 52, y: atom.home.y - 92 - i * 44 },
+          // Kim loại vừa sinh ra nằm lại trên thanh; ion thì tan vào dung dịch.
+          end: particle(to).phase === 'solid'
+            ? atom.home
+            : { x: atom.home.x + 52, y: atom.home.y - 92 - i * 44 },
         };
       });
       for (let i = 0; i < electrons; i += 1) {
@@ -373,18 +376,30 @@ export interface BeakerFrame {
   extent: number;
   liquidColor: string;
   temperature: number;
+  /** 0 → 1: độ đục. */
+  turbidity: number;
+  layer: { size: number; color: string; solidity: number } | null;
 }
 
 export function sampleBeaker(experiment: Experiment, progress: number): BeakerFrame {
   const { solution } = chemicalsOf(experiment);
-  const { effect, color = solution.color, temperature = 0 } = experiment;
+  const { effect, color = solution.color, temperature = 0, turbidity = [0, 0], layer } = experiment;
+  const added = smoothRange(progress, ADD_START, ADD_END);
   // Than hóa đen rất nhanh, các phản ứng khác đổi màu từ từ.
   const extent = effect === 'none' ? 0 : smoothRange(progress, 0.26, 0.9);
   const tinted = effect === 'carbon' ? smoothRange(progress, 0.24, 0.38) : extent;
   return {
-    added: smoothRange(progress, ADD_START, ADD_END),
+    added,
     extent,
     liquidColor: mixColor(solution.color, color, tinted),
     temperature: 25 + temperature * extent,
+    turbidity: turbidity[0] + (turbidity[1] - turbidity[0]) * extent,
+    layer: layer
+      ? {
+          size: (layer.size[0] + (layer.size[1] - layer.size[0]) * extent) * (layer.isPoured ? added : 1),
+          color: mixColor(layer.color, layer.endColor ?? layer.color, extent),
+          solidity: layer.isSolid ? extent : 0,
+        }
+      : null,
   };
 }
